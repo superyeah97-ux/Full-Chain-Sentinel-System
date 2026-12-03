@@ -102,6 +102,9 @@ import { VulnReviewer } from "./reviewer.ts";
 import { SecurityChecks } from "./security-checks.ts";
 import { SubscriptionScheduler } from "./subscription-scheduler.ts";
 import { createTerminal } from "./terminal.ts";
+import { TrafficCenter } from "./traffic.ts";
+import { handleTrafficApi } from "./traffic-api.ts";
+import { readTrafficConfig } from "./traffic-runtime.ts";
 import { readUiConfig, writeUiConfig } from "./ui-config.ts";
 import { buildWireGuardConfig } from "./wireguard.ts";
 import { completeWorkProcess, WorkProcesses } from "./work-process.ts";
@@ -538,6 +541,7 @@ export async function startSentinelServer(
 		},
 	});
 	const mitm = agentDir ? new MitmCenter(agentDir, () => listProjects(agentDir).projects) : undefined;
+	const traffic = agentDir ? new TrafficCenter(agentDir) : undefined;
 	const pocImports = new PocImportManager((file, onProgress, signal) =>
 		runtime.importPocBytes([file], { onProgress, signal }),
 	);
@@ -782,8 +786,8 @@ export async function startSentinelServer(
 				{
 					onSettled: (vuln) => {
 						void broadcastVulns();
-						if (vuln && (vuln.severity === "critical" || vuln.severity === "high")) {
-							runtime.notifyReviewedHighSeverity(vuln);
+						if (vuln?.review.state === "done") {
+							runtime.notifyReviewedVuln(vuln);
 						}
 					},
 				},
@@ -965,6 +969,7 @@ export async function startSentinelServer(
 				storage: projectStorage?.get({ id, workDir, container }, refreshStorage),
 				state: states.get(container) ?? "missing",
 				manualStop: manualStop === true,
+				trafficAudit: readTrafficConfig(agentDir, id).enabled,
 				sessionCount: runtime.countProjectSessions(workDir),
 				vulnCount: runtime.countProjectVulns(id),
 				assetCount: runtime.countProjectAssets(id),
@@ -1757,6 +1762,16 @@ export async function startSentinelServer(
 				);
 				return;
 			}
+			if (path === "/api/traffic" || path.startsWith("/api/traffic/") || path === "/api/projects/traffic-audit") {
+				void handleTrafficApi(request, response, traffic, {
+					changed: broadcastProjects,
+					project: () => runtime.currentProject,
+					authorized: () =>
+						(!authEnabled || hasValidSession(currentAuth(), request)) &&
+						!consentFor(currentAuth()?.username ?? null).required,
+				});
+				return;
+			}
 			if (path === "/api/mitm" || path.startsWith("/api/mitm/")) {
 				void handleMitmApi(request, response, mitm, {
 					project: () => runtime.currentProject,
@@ -2247,11 +2262,11 @@ export async function startSentinelServer(
 					return;
 				case "test_model_entry": {
 					const config = agentDir ? readProviderModelConfig(agentDir, message.id) : null;
-					const result = config
-						? await testModelConfig(config)
-						: { ok: false, message: t("这个模型没有可用的端点配置") };
-					sendTo(socket, { type: "model_test_result", result });
-					return;
+					const result =
+						config && agentDir
+							? await testModelConfig({ ...config, agentDir, providerId: message.id })
+							: { ok: false, message: t("这个模型没有可用的端点配置") };
+					return sendTo(socket, { type: "model_test_result", result });
 				}
 				case "get_permissions": {
 					const view = runtime.getPermissions();
@@ -3493,14 +3508,14 @@ export async function startSentinelServer(
 					});
 					return;
 				}
-				case "review_pending_vulns": {
+				case "review_confirmed_vulns": {
 					if (!reviewer) {
 						sendError(socket, t("未配置配置目录，无法评审"));
 						return;
 					}
 					// The requeue itself is the feedback: the refreshed list shows
 					// every record flipping to 评审中.
-					reviewer.requeueAll(runtime.pendingVulnIds());
+					reviewer.requeueAll(runtime.confirmedVulnIds());
 					broadcastVulns();
 					return;
 				}

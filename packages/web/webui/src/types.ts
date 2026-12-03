@@ -34,6 +34,7 @@ export type SentinelPageId =
 	| "credentials"
 	| "assets"
 	| "mitm"
+	| "traffic"
 	| "webfuzz"
 	| "pocs"
 	| "codeintel"
@@ -394,6 +395,8 @@ export interface SentinelProjectInfo {
 	state?: "running" | "stopped" | "missing";
 	/** The operator stopped this container on purpose, so it needs an explicit start. */
 	manualStop?: boolean;
+	/** Project traffic auditing; disabled until the operator enables it. */
+	trafficAudit?: boolean;
 	/** Findings recorded for this project, so its deletion can state what it takes. */
 	vulnCount?: number;
 	/** Inventory assets recorded for this project, for the same reason. */
@@ -544,8 +547,8 @@ export const SENTINEL_GATE_APPROVAL_LABELS: Record<SentinelGateApproval, string>
 /** Severity buckets of the vulnerability hub. */
 export type SentinelVulnSeverity = "critical" | "high" | "medium" | "low" | "info";
 
-/** Lifecycle of one finding; the agent always creates `pending`. */
-export type SentinelVulnStatus = "pending" | "confirmed" | "false_positive" | "fixed";
+/** Lifecycle of one finding; the agent creates `confirmed`; model review progresses independently. */
+export type SentinelVulnStatus = "confirmed" | "false_positive" | "fixed";
 
 export const SENTINEL_VULN_SEVERITIES: readonly SentinelVulnSeverity[] = ["critical", "high", "medium", "low", "info"];
 
@@ -558,7 +561,6 @@ export const SENTINEL_VULN_SEVERITY_LABELS: Record<SentinelVulnSeverity, string>
 };
 
 export const SENTINEL_VULN_STATUS_LABELS: Record<SentinelVulnStatus, string> = {
-	pending: t("待确认"),
 	confirmed: t("已确认"),
 	false_positive: t("误报"),
 	fixed: t("已修复"),
@@ -578,12 +580,12 @@ export interface SentinelVulnNote {
 	at: string;
 	author: "agent" | "operator" | "system";
 	text: string;
-	statusFrom?: SentinelVulnStatus;
-	statusTo?: SentinelVulnStatus;
+	statusFrom?: SentinelVulnStatus | "pending";
+	statusTo?: SentinelVulnStatus | "pending";
 }
 
 export interface SentinelVulnReview {
-	state: "queued" | "done" | "failed" | "skipped";
+	state: "queued" | "running" | "done" | "failed" | "skipped";
 	severity?: SentinelVulnSeverity;
 	cvss?: number;
 	cvssVector?: string;
@@ -595,6 +597,14 @@ export interface SentinelVulnReview {
 	agentSeverity?: SentinelVulnSeverity;
 	agentCvss?: number;
 	at: number;
+}
+
+export interface SentinelVulnPoc {
+	filename: string;
+	script: string;
+	command: string;
+	successCriteria: string;
+	output: string;
 }
 
 export interface SentinelVulnerability {
@@ -626,6 +636,8 @@ export interface SentinelVulnerability {
 	description: string;
 	packet: string;
 	repro?: string;
+	/** Required for new Agent submissions; absent on historical records. */
+	poc?: SentinelVulnPoc;
 	remediation?: string;
 	references?: string[];
 	createdAt: string;
@@ -640,7 +652,7 @@ export interface SentinelVulnerability {
 	deleteReason?: string;
 }
 
-export type SentinelVulnSummary = Omit<SentinelVulnerability, "packet" | "evidence" | "notes">;
+export type SentinelVulnSummary = Omit<SentinelVulnerability, "packet" | "evidence" | "notes" | "poc">;
 
 export interface SentinelVulnFilters {
 	/** Restrict to selected records; an empty selection matches nothing. */
@@ -1942,7 +1954,7 @@ export type SentinelClientMessage =
 	| { type: "purge_vulns"; ids: string[] }
 	| { type: "export_vulns"; filters?: SentinelVulnFilters }
 	| { type: "retry_vuln_review"; id: string; force?: boolean }
-	| { type: "review_pending_vulns" }
+	| { type: "review_confirmed_vulns" }
 	| { type: "list_pocs"; filters?: SentinelPocFilters; page?: number; pageSize?: number }
 	| { type: "get_poc"; id: string }
 	| { type: "delete_poc"; id: string }

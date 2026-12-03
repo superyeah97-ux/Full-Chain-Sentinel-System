@@ -31,6 +31,7 @@ import { AssetPanel } from "./components/AssetPanel.tsx";
 import { WebSearchPanel } from "./components/WebSearchPanel.tsx";
 import { McpPanel } from "./components/McpPanel.tsx";
 import { MitmPage } from "./components/MitmPage.tsx";
+import { TrafficPage } from "./components/TrafficPage.tsx";
 import { WebFuzzPage } from "./components/WebFuzzPage.tsx";
 import { NotifyPanel } from "./components/NotifyPanel.tsx";
 import { Overlay } from "./components/Overlay.tsx";
@@ -437,7 +438,7 @@ export function App() {
 	const [vulnStats, setVulnStats] = useState<SentinelVulnStats>({
 		total: 0,
 		bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
-		byStatus: { pending: 0, confirmed: 0, false_positive: 0, fixed: 0 },
+		byStatus: { confirmed: 0, false_positive: 0, fixed: 0 },
 		recycled: 0,
 	});
 	const [vulnFilters, setVulnFilters] = useState<SentinelVulnFilters>({});
@@ -1387,6 +1388,7 @@ export function App() {
 					// it is showing. The counts come with the notice, for the badge and the dashboard.
 					setVulnStats(message.stats);
 					if (pageRef.current === "vulns") {
+						vulnDetailRequest.refresh(snapshotRef.current?.project?.id ?? "", send);
 						send({
 							type: "list_vulns",
 							filters: vulnFiltersRef.current,
@@ -2969,7 +2971,7 @@ export function App() {
 				authUser={authUser}
 				modelConfigured={snapshot?.modelConfigured ?? false}
 				pendingApprovals={pendingApprovals.length}
-				pendingVulns={vulnStats.byStatus.pending}
+				confirmedVulns={vulnStats.byStatus.confirmed}
 				pluginPages={pluginPages}
 				projects={projects}
 				activeProject={snapshot?.project ?? null}
@@ -3109,6 +3111,17 @@ export function App() {
 								<span className="chat-head__sub" title={activeSession?.firstMessage}>
 									{sessionLabel}
 								</span>
+								{goal ? (
+									<GoalBar
+										key={`${snapshot?.activeSessionId}:${goal.id}`}
+										goal={goal}
+										streaming={streaming}
+										compacting={snapshot?.compacting ?? false}
+										onPause={() => send({ type: "pause_goal" })}
+										onResume={() => send({ type: "resume_goal" })}
+										onClear={() => send({ type: "clear_goal" })}
+									/>
+								) : null}
 							</div>
 							<ChatToolbar
 								mode={mode}
@@ -3153,15 +3166,6 @@ export function App() {
 								onAllowPrefix={(prefix) => send({ type: "allow_prefix", prefix })}
 								onRemoveAllowedPrefix={(prefix) => send({ type: "remove_allowed_prefix", prefix })}
 							/>
-							{goal ? (
-								<GoalBar
-									goal={goal}
-									streaming={streaming}
-									onPause={() => send({ type: "pause_goal" })}
-									onResume={() => send({ type: "resume_goal" })}
-									onClear={() => send({ type: "clear_goal" })}
-								/>
-							) : null}
 							<div className="ws-panel__body">
 								<div
 									className="transcript"
@@ -3505,7 +3509,7 @@ export function App() {
 							onRetryReview={(id, force) =>
 								send({ type: "retry_vuln_review", id, ...(force ? { force: true } : {}) })
 							}
-							onReviewAllPending={() => send({ type: "review_pending_vulns" })}
+							onReviewAllConfirmed={() => send({ type: "review_confirmed_vulns" })}
 						/>
 					) : page === "assets" ? (
 						<AssetLibraryPage
@@ -3533,6 +3537,8 @@ export function App() {
 							onExport={(filters) => send({ type: "export_assets", filters })}
 							onOpenVuln={openVulnFromAsset}
 						/>
+					) : page === "traffic" ? (
+						<TrafficPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} />
 					) : page === "mitm" ? (
 						<MitmPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} onSendToWebFuzz={(flowId) => {
 							if (!snapshot?.project) return;

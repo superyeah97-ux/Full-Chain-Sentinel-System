@@ -123,6 +123,7 @@ node scripts/contract-proxy.mjs --target "https://10.0.0.5:7770/AbCdEfGhIjKl" \
 | 入口与登录 | 打开入口地址，登录 | 跳回控制台；密码错误有提示 | [http-api.md](http-api.md) |
 | 界面语言 | 切到英文，再切回中文 | 服务端的提示和错误文案跟着换 | [connection.md](websocket/connection.md) |
 | 发送消息（需要模型和 Docker） | 发一句话，中途点中止 | 流式输出思考、正文和工具调用；中止后状态回到空闲 | [session.md](websocket/session.md) |
+| 持续目标（需要模型和 Docker） | 暂停后聊天、继续；运行中重启后聊天或继续；压缩时继续；普通聊天中清除旧目标 | 普通聊天不恢复目标、不计入目标用量；旧轮次已结束，继续只打开一轮；压缩期间拒绝启动；清除旧目标不打断普通聊天；同一终止状态只通知一次；累计轮数到 99 后追加 3 轮能运行到 102 | [session.md](websocket/session.md) |
 | 审批（需要模型和 Docker） | 审批模式下触发一条命令；批准、改写后批准、拒绝各试一次 | 弹出审批；`decide` 后命令执行或被拒绝 | [session.md](websocket/session.md) |
 | 会话管理 | 新建、切换、重命名、标状态、删除会话；打开分支树并分叉 | 列表和状态实时更新 | [session.md](websocket/session.md) |
 | 子代理（需要模型和 Docker） | 触发一次派发，查看过程，中止一个 | 过程按轮次展示，可中止、可追加指令 | [subagents.md](websocket/subagents.md) |
@@ -131,8 +132,12 @@ node scripts/contract-proxy.mjs --target "https://10.0.0.5:7770/AbCdEfGhIjKl" \
 | 权限、预设、通知、指挥思路 | 各保存一次；发一条测试通知 | 保存后重建会话；通知结果回显 | [permissions-presets.md](websocket/permissions-presets.md) |
 | 环境 | 复检；改构建源和容器网络；构建镜像后中止 | 检查项逐条更新；构建日志滚动 | [environment.md](websocket/environment.md) |
 | 代理 | 新建、编辑、删除档案；切换节点；测试连通 | 运行中的项目可以切节点 | [proxy.md](websocket/proxy.md) |
+| MITM 下游代理（需要 Docker） | 分别保存 HTTP、HTTPS、SOCKS5 下游；验证账号密码、运行中修改、下游停机、切换项目 | HTTP/HTTPS/Upgrade 均走指定下游；失败不直连；密码不回显、不入抓包；留空保留、清空账号删除认证；设置按项目保存；变更自动重启，失败恢复旧配置 | [openapi.yaml](openapi.yaml) |
+| 流量（需要 Docker） | 项目流量审计默认关闭；项目页开启，与右侧设置同步；默认只记 HTTP/HTTPS；开启其他协议后检查 UDP/ICMP；调容量和天数限制；查看左右请求响应 | 流量位于执行与审计；不开启时不捕获；默认不存其他协议；HTTP2、JS、WebSocket 握手保留，CSS/媒体过滤；容量或天数任一超限清理最旧记录、报文和数据库空间；筛选使用联合索引；旁路遵循指定出口 | [http-api.md](http-api.md#工作容器自动流量) |
 | 项目（需要 Docker） | 新建、启动、停止、重建、切换、删除项目 | 容器状态与列表一致 | [projects.md](websocket/projects.md) |
+| 流量正文搜索与导出 | 搜索请求体/响应体（含压缩内容），组合协议、时间条件；导出多页、空结果、无筛选结果 | 正文不含报文头；导出全部匹配页且保留完整已保存字节；零匹配不扩大为全部；无筛选必须确认「您还没有筛选，确定导出全部流量吗？」 | [http-api.md](http-api.md#工作容器自动流量) |
 | 文件与终端 | 浏览、预览、编辑、上传、下载文件；打包下载文件夹；打开终端并输入命令 | 文件面板和终端实时更新 | [files-terminal.md](websocket/files-terminal.md) |
+| 漏洞 POC 与评审通知 | 缺失或空白 POC 上报；完整 POC 上报后查看、下载、导出；模拟评审排队、运行、失败、升级与降级；检查旧记录迁移 | 不完整 POC 拒绝入库；新漏洞为已确认，评审进度独立；最终评级以模型为准，Agent 无法覆盖；所有等级仅成功评审后通知，失败或跳过不通知；旧记录按已有成功结果转换或重评 | [vulns.md](websocket/vulns.md) |
 | 漏洞与资产 | （需要模型和 Docker）提交后复核、改级、标误报、导出；翻到下一页、改每页条数、点「全选筛选结果」；资产改状态和标签 | 时间线记录每次改动；导出可下载；列表每页只收到当前页的记录，页脚的总数是筛选结果的总数，「全选筛选结果」选中全部符合条件的记录 | [vulns.md](websocket/vulns.md)、[assets.md](websocket/assets.md) |
 | 资产测绘与搜索 | 保存平台和密钥，测试连接，测试搜索密钥 | 密钥不回显；验证结果立即生效 | [discovery.md](websocket/discovery.md) |
 | POC | 导入模板；新增订阅源并同步；同步官方 POC | 进度和结果回显 | [pocs.md](websocket/pocs.md) |
@@ -141,6 +146,7 @@ node scripts/contract-proxy.mjs --target "https://10.0.0.5:7770/AbCdEfGhIjKl" \
 | 凭证、报告开关、MCP | 启用并验证凭证；开关报告；增删改 MCP 服务器并测试连接 | 验证结果逐条显示 | [credentials-mcp.md](websocket/credentials-mcp.md) |
 | 代码情报 | 新建监控、立即检查、查看判定与日志 | 列表和判定结果实时更新 | [code-intel.md](websocket/code-intel.md) |
 | 工程模式（需要模型和 Docker） | 新建工程，暂停、继续、中止；打开任务会话；取总报告 | 看板、任务事件和报告正常 | [engine.md](websocket/engine.md) |
+| 工作链路归属（需要工程任务会话） | 从工程任务会话打开工作链路；再查看普通独立对话 | 工程任务会话显示所属工程汇总，不另建对话链路；独立对话仍显示自己的链路 | HTTP API 工作链路 |
 | 插件 | 添加插件主机，安装、启停、配置插件，打开插件界面 | 插件列表、日志和界面正常 | [plugins.md](websocket/plugins.md) |
 | 监督（需要模型和 Docker） | 开启监督，观察悬浮窗，停止 | 状态、片段和建议实时出现 | [supervisor.md](websocket/supervisor.md) |
 
