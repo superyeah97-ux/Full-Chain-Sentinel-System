@@ -147,11 +147,14 @@ test("only engines with work in flight block a container stop", () => {
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
+		capabilities: { droid: false, ios: false, credentials: false },
+		supervision: null,
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
+		reportVersions: [],
 	};
 	const task = (status: SentinelEngineTaskStatus): SentinelEngineTask => ({
 		id: "t1",

@@ -15,9 +15,10 @@
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
-import { runDocker } from "./docker.ts";
-import { t } from "./i18n.ts";
+import { recordConsoleExec, runDocker } from "./docker.ts";
+import { getServerLanguage, t } from "./i18n.ts";
 
 /** Scrollback kept for a panel that was closed and reopened. */
 const BUFFER_LIMIT = 256 * 1024;
@@ -51,10 +52,10 @@ export interface TerminalHooks {
 }
 
 export interface TerminalDeps {
-	/** Whether the container is up, so a stopped one is reported in words. */
-	isRunning(container: string): Promise<boolean>;
+	/** Paused containers cannot accept docker exec, even when Running is true. */
+	containerState(container: string): Promise<"running" | "paused" | "stopped">;
 	/** Starts the shell; injectable so the bookkeeping is testable without Docker. */
-	start(container: string, cols: number, rows: number): ChildProcessWithoutNullStreams;
+	start(container: string, cols: number, rows: number, terminalId?: string): ChildProcessWithoutNullStreams;
 	now(): number;
 }
 
@@ -86,22 +87,44 @@ function clamp(value: number, low: number, high: number, fallback: number): numb
 	return Math.min(high, Math.max(low, Math.trunc(value)));
 }
 
-function spawnShell(container: string, cols: number, rows: number): ChildProcessWithoutNullStreams {
+function spawnShell(
+	container: string,
+	cols: number,
+	rows: number,
+	terminalId?: string,
+): ChildProcessWithoutNullStreams {
 	const command = SHELL.replace("{rows}", String(rows)).replace("{cols}", String(cols));
 	// `script` gives the shell a pty inside the container; `-q` keeps its own banner
 	// off the screen, `-f` flushes so output is not held back in blocks, and the
 	// `/dev/null` typescript file is what util-linux wants as an argument.
 	return spawn(
 		"docker",
-		["exec", "-i", "-e", "TERM=xterm-256color", "-w", "/work", container, "script", "-qfc", command, "/dev/null"],
+		[
+			"exec",
+			"-i",
+			"-e",
+			"TERM=xterm-256color",
+			...(terminalId ? ["-e", `SENTINEL_TERMINAL_ID=${terminalId}`] : []),
+			"-w",
+			"/work",
+			container,
+			"script",
+			"-qfc",
+			command,
+			"/dev/null",
+		],
 		{ stdio: ["pipe", "pipe", "pipe"] },
 	);
 }
 
 const defaultDeps: TerminalDeps = {
-	isRunning: async (container) => {
-		const state = await runDocker(["inspect", "-f", "{{.State.Running}}", container], { timeoutMs: 15000 });
-		return state.code === 0 && state.stdout.trim() === "true";
+	containerState: async (container) => {
+		const state = await runDocker(["inspect", "-f", "{{.State.Running}} {{.State.Paused}}", container], {
+			timeoutMs: 15000,
+		});
+		if (state.code !== 0) return "stopped";
+		if (state.stdout.trim() === "true true") return "paused";
+		return state.stdout.trim() === "true false" ? "running" : "stopped";
 	},
 	start: spawnShell,
 	now: () => Date.now(),
@@ -140,7 +163,10 @@ export function createTerminal(hooks: TerminalHooks, deps: TerminalDeps = defaul
 		cols: number;
 		rows: number;
 	}): Live => {
-		const child = deps.start(input.container, input.cols, input.rows);
+		const terminalId = randomUUID();
+		// A shell the operator opened has no end to report: what they start in it is theirs to keep.
+		recordConsoleExec({ type: "start", container: input.container, kind: "terminal", id: terminalId });
+		const child = deps.start(input.container, input.cols, input.rows, terminalId);
 		const entry: Live = {
 			session: {
 				status: "running",
@@ -189,6 +215,19 @@ export function createTerminal(hooks: TerminalHooks, deps: TerminalDeps = defaul
 		async open(input) {
 			const cols = clamp(input.cols, 20, 500, DEFAULT_COLS);
 			const rows = clamp(input.rows, 5, 200, DEFAULT_ROWS);
+			const state = await deps.containerState(input.container);
+			if (state === "paused") {
+				return {
+					outcome: "failed",
+					error:
+						getServerLanguage() === "en"
+							? `Project work container is paused: ${input.container}. Check Execution & Audit → Egress management, then start or rebuild the work container on the Projects page; building an image does not replace existing containers.`
+							: `项目工作容器已暂停：${input.container}。请到「执行与审计 → 出网管理」查看原因，再到「项目」页启动或重建工作容器；构建镜像不会替换已有容器。`,
+				};
+			}
+			if (state !== "running") {
+				return { outcome: "failed", error: t("项目容器未运行：{container}", { container: input.container }) };
+			}
 
 			const existing = live.get(input.projectId);
 			if (existing?.session.status === "running" && existing.session.container === input.container) {
@@ -198,9 +237,6 @@ export function createTerminal(hooks: TerminalHooks, deps: TerminalDeps = defaul
 				// An exited shell, or a replaced project container, has nothing to preserve.
 				stop(existing);
 				live.delete(input.projectId);
-			}
-			if (!(await deps.isRunning(input.container))) {
-				return { outcome: "failed", error: t("项目容器未运行：{container}", { container: input.container }) };
 			}
 			const entry = start({ ...input, cols, rows });
 			live.set(input.projectId, entry);

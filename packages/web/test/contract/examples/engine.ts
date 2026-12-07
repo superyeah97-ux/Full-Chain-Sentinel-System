@@ -24,6 +24,11 @@ export const client = {
 				maxRetries: 100,
 			},
 			gateMode: "ai",
+			capabilities: {
+				droid: false,
+				ios: false,
+				credentials: true,
+			},
 			schedule: {
 				timezone: "text",
 				startAt: 1763973000000,
@@ -31,6 +36,18 @@ export const client = {
 				resumeAt: 1763973000000,
 				deadlineAt: 1763973000000,
 				repeatDaily: false,
+			},
+			supervision: {
+				enabled: true,
+				mode: "intervene",
+				delivery: "auto",
+				strategies: [
+					{
+						strategy: "steady",
+						customStrategyId: null,
+					},
+				],
+				note: "示例文本",
 			},
 		},
 	},
@@ -115,6 +132,7 @@ export const client = {
 	engine_report_snapshot: {
 		type: "engine_report_snapshot",
 		id: "id-1",
+		version: 1,
 	},
 } satisfies Partial<{ [K in SentinelClientMessage["type"]]: ClientExample<K> }>;
 
@@ -152,6 +170,23 @@ export const server = {
 				maxRetries: 100,
 			},
 			gateMode: "ai",
+			capabilities: {
+				droid: false,
+				ios: false,
+				credentials: true,
+			},
+			supervision: {
+				enabled: true,
+				mode: "intervene",
+				delivery: "auto",
+				strategies: [
+					{
+						strategy: "steady",
+						customStrategyId: null,
+					},
+				],
+				note: "示例文本",
+			},
 			createdAt: 1763973000000,
 			startedAt: 1763973000000,
 			endedAt: 1763973000000,
@@ -168,6 +203,7 @@ export const server = {
 				finishedAt: 1763973000000,
 			},
 			report: "text",
+			reportVersions: [{ version: 1, createdAt: 1763973000000 }],
 			reproduction: {
 				outcome: "confirmed",
 				summary: "示例文本",
@@ -283,6 +319,12 @@ export const server = {
 					maxRetries: 100,
 				},
 				gateMode: "ai",
+				capabilities: {
+					droid: false,
+					ios: false,
+					credentials: true,
+				},
+				supervision: null,
 				createdAt: 1763973000000,
 				startedAt: 1763973000000,
 				endedAt: 1763973000000,
@@ -299,6 +341,7 @@ export const server = {
 					finishedAt: 1763973000000,
 				},
 				report: "text",
+				reportVersions: [{ version: 1, createdAt: 1763973000000 }],
 				reproduction: {
 					outcome: "confirmed",
 					summary: "示例文本",

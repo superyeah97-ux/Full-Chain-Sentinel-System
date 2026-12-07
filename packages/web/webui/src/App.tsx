@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Empty } from "antd";
+import { Page } from "./ui/Page.tsx";
 import type { CodeVulnTag } from "../../src/code-vuln-tags.ts";
 import { AboutPage } from "./components/AboutPage.tsx";
 import { ReportCenterPage } from "./components/ReportCenterPage.tsx";
@@ -39,6 +40,7 @@ import { PermissionsPanel } from "./components/PermissionsPanel.tsx";
 import { PluginPanel } from "./components/PluginPanel.tsx";
 import { PluginUiOverlay, type PluginUiCallResult, type PluginUiContext } from "./components/PluginUiOverlay.tsx";
 import { CodeIntelPage, type BranchProbe } from "./components/CodeIntelPage.tsx";
+import { ContainerSecurityPage } from "./components/ContainerSecurityPage.tsx";
 import { ThreatIntelPage } from "./components/ThreatIntelPage.tsx";
 import { CodeActivityRequest } from "./code-activity-request.ts";
 import { PocPage } from "./components/PocPage.tsx";
@@ -49,6 +51,7 @@ import { ProjectsPage } from "./components/ProjectsPage.tsx";
 import { ProxyPage } from "./components/ProxyPage.tsx";
 import { RunFold } from "./components/RunFold.tsx";
 import { SecurityPanel } from "./components/SecurityPanel.tsx";
+import { NetworkSecurityPanel } from "./components/NetworkSecurityPanel.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
 import { SettingsPanel } from "./components/SettingsPanel.tsx";
 import { SubagentPanel } from "./components/SubagentPanel.tsx";
@@ -57,7 +60,7 @@ import { SupervisorSettingsPanel } from "./components/SupervisorSettingsPanel.ts
 import { SupervisorFloatingWindow } from "./components/SupervisorFloatingWindow.tsx";
 import { AssetLibraryPage } from "./components/AssetLibraryPage.tsx";
 import { OutputViewer, ToolCard } from "./components/ToolCard.tsx";
-import { VulnDetail, VulnPage } from "./components/VulnPage.tsx";
+import { VulnDetail, VulnPage, VulnRetestConfirm } from "./components/VulnPage.tsx";
 import { groupRuns, isInSnapshot, messageKey, runFoldState, textFromContent } from "./transcript.ts";
 import type {
 	AgentMessageView,
@@ -97,6 +100,7 @@ import type {
 	SentinelCodeMonitorInput,
 	SentinelDoctrineView,
 	SentinelEngine,
+	SentinelEngineSupervisionView,
 	SentinelEnvReport,
 	SentinelFileEntry,
 	SentinelFilePreview,
@@ -169,6 +173,9 @@ import { SentinelConnection } from "./ws.ts";
 import { VulnDetailRequest, type VulnDetailView } from "./vuln-detail-request.ts";
 import { useDetailRequest } from "./detail-request.ts";
 import { getLanguage, storeLanguage, t } from "./i18n.ts";
+
+/** How many judgments the landing page's command stream asks for. */
+const DASHBOARD_GATE_LIMIT = 10;
 
 /**
  * Start a browser download from the authenticated archive route. The server
@@ -463,6 +470,9 @@ export function App() {
 	} | null>(null);
 	/** Whether the open confirmation moves the records to the recycle bin, or erases recycled ones for good. */
 	const [vulnDeletePurge, setVulnDeletePurge] = useState(false);
+	/** Ids awaiting the retest confirmation, and the retest conversation that was started. */
+	const [vulnRetestPending, setVulnRetestPending] = useState<string[] | null>(null);
+	const [vulnRetest, setVulnRetest] = useState<{ sessionPath: string; count: number } | null>(null);
 	/** Asset inventory: paged list, project-wide counts, filters and open detail. */
 	const [assetItems, setAssetItems] = useState<SentinelAssetSummary[]>([]);
 	const [assetStats, setAssetStats] = useState<SentinelAssetStats>({
@@ -593,6 +603,16 @@ export function App() {
 		mcpTools: { enabled: true, includePlugins: false },
 	});
 	const [gateItems, setGateItems] = useState<SentinelGateDecision[]>([]);
+	/**
+	 * The landing page's command stream: the active project's ten latest
+	 * judgments, AI and automatic together. It has its own list so reading it
+	 * never disturbs the audit page's filter, page or page size.
+	 */
+	const [dashboardGates, setDashboardGates] = useState<SentinelGateDecision[]>([]);
+	/** True while the landing page's query is the one a `gate_audit` reply answers. */
+	const dashboardGateQueryRef = useRef(false);
+	/** Which project the stream on screen belongs to, so a switch clears it first. */
+	const dashboardGateProjectRef = useRef<string | null>(null);
 	const [gateStats, setGateStats] = useState<SentinelGateStats | null>(null);
 	const [gateTabCounts, setGateTabCounts] = useState<Record<SentinelGateApproval, number> | null>(null);
 	const [gateTotal, setGateTotal] = useState(0);
@@ -637,12 +657,16 @@ export function App() {
 		longToolCallMs: 120000,
 		timeoutMs: 180000,
 		redactSecrets: true,
+		engineTaskEpisodesPerHour: 60,
+		engineAnalysesPerHour: 6,
 		defaultStrategy: "steady",
 		defaultStrategies: [{ strategy: "steady", customStrategyId: null }],
 		customStrategies: [],
 		defaultCustomStrategyId: null,
 	});
 	const [supervisorWindowOpen, setSupervisorWindowOpen] = useState(false);
+	/** Engineering supervision, by engine id; the server pushes the whole map on connect. */
+	const [engineSupervisions, setEngineSupervisions] = useState<Record<string, SentinelEngineSupervisionView>>({});
 	/** Episodes since this console opened the conversation; the view carries the state, not the history. */
 	const [supervisorEpisodes, setSupervisorEpisodes] = useState<SentinelSupervisorEpisode[]>([]);
 	const [supervisorLogs, setSupervisorLogs] = useState<SentinelSupervisorLog[]>([]);
@@ -970,6 +994,11 @@ export function App() {
 					}
 					break;
 				case "gate_audit":
+					if (dashboardGateQueryRef.current) {
+						dashboardGateQueryRef.current = false;
+						setDashboardGates(message.page.items);
+						break;
+					}
 					setGateItems(message.page.items);
 					setGateTotal(message.page.total);
 					setGatePage(message.page.page);
@@ -981,6 +1010,19 @@ export function App() {
 				case "gate_decision": {
 					// A judgment landed. Re-reading the visible query keeps the page
 					// honest under a filter: an allow must not appear in a block-only list.
+					const projectId = snapshotRef.current?.project?.id;
+					if (pageRef.current === "dashboard") {
+						if (projectId) {
+							dashboardGateQueryRef.current = true;
+							connectionRef.current?.send({
+								type: "gate_audit_query",
+								filter: { projectId },
+								page: 1,
+								pageSize: DASHBOARD_GATE_LIMIT,
+							});
+						}
+						break;
+					}
 					const query = gateQueryRef.current;
 					if (!query) break;
 					connectionRef.current?.send({
@@ -993,6 +1035,9 @@ export function App() {
 					break;
 				}
 				case "supervisor_state":
+					// An engineering run's worker sessions push their own supervisor
+					// state; only the viewed conversation's belongs to the chat page.
+					if (message.supervisor && message.supervisor.sessionId !== snapshotRef.current?.activeSessionId) break;
 					setSupervisor(message.supervisor);
 					if (message.supervisor) {
 						if (supervisorSessionRef.current !== message.supervisor.sessionId) {
@@ -1026,7 +1071,7 @@ export function App() {
 						if (prev.pendingAdvice?.id === message.advice.id) return { ...prev, pendingAdvice: null };
 						return prev;
 					});
-					if (message.advice.status === "pending") {
+					if (message.advice.status === "pending" && message.advice.sessionId === snapshotRef.current?.activeSessionId) {
 						pushError(t("监督有一条待确认的建议，请打开监督悬浮窗查看"));
 					}
 					break;
@@ -1056,6 +1101,17 @@ export function App() {
 						supervisorTestResolverRef.current = null;
 						resolve({ result: message.result, ...(message.raw ? { raw: message.raw } : {}) });
 					}
+					break;
+				case "engine_supervision":
+					setEngineSupervisions((prev) => {
+						const next = { ...prev };
+						if (message.view) next[message.engineId] = message.view;
+						else delete next[message.engineId];
+						return next;
+					});
+					break;
+				case "engine_supervision_list":
+					setEngineSupervisions(Object.fromEntries(message.views.map((view) => [view.engineId, view])));
 					break;
 				case "environment": {
 					setEnvReport(message.report);
@@ -1395,6 +1451,9 @@ export function App() {
 							page: vulnPageRef.current,
 							pageSize: vulnPageSizeRef.current,
 						});
+					} else if (pageRef.current === "dashboard") {
+						// The landing page shows the newest ten of the same list.
+						send({ type: "list_vulns" });
 					}
 					break;
 				}
@@ -1427,6 +1486,11 @@ export function App() {
 				}
 				case "vuln_review_result":
 					if (!message.ok) pushError(t("重新评审失败：{error}", { error: message.error ?? t("未知错误") }));
+					break;
+				case "vuln_retest_started":
+					// The operator stays on the hub: the alert there says the retest is
+					// running and offers the conversation that is doing it.
+					setVulnRetest({ sessionPath: message.sessionPath, count: message.count });
 					break;
 				case "vulns_export": {
 					// Markdown is text, so the download is built directly instead of
@@ -2365,6 +2429,8 @@ export function App() {
 				send({ type: "list_presets" });
 				break;
 			case "settings.security":
+			case "egress":
+			case "container-security":
 				// REST-backed; nothing to pull over the socket.
 				break;
 			case "about":
@@ -2396,6 +2462,15 @@ export function App() {
 		send({ type: "list_sessions" });
 		send({ type: "list_engines" });
 		send({ type: "list_vulns" });
+		const projectId = snapshot?.project?.id;
+		if (dashboardGateProjectRef.current !== (projectId ?? null)) {
+			dashboardGateProjectRef.current = projectId ?? null;
+			setDashboardGates([]);
+		}
+		if (projectId) {
+			dashboardGateQueryRef.current = true;
+			send({ type: "gate_audit_query", filter: { projectId }, page: 1, pageSize: DASHBOARD_GATE_LIMIT });
+		}
 	}, [page, connected, snapshot?.project?.id, send]);
 
 	/**
@@ -2475,6 +2550,10 @@ export function App() {
 		vulnDetailRequest.close();
 		setVulnPreview(null);
 		vulnPreviewPathRef.current = null;
+		// A retest conversation belongs to the project it was started in, and so
+		// does the confirmation that would start one.
+		setVulnRetestPending(null);
+		setVulnRetest(null);
 	}, [snapshot?.project?.id, vulnDetailRequest]);
 
 	useEffect(() => {
@@ -3095,6 +3174,8 @@ export function App() {
 							engines={engines}
 							pendingApprovals={pendingApprovals.length}
 							vulnStats={vulnStats}
+							vulns={vulnItems}
+							gateDecisions={dashboardGates}
 							loading={!connected || snapshot === null}
 							onNavigate={openPage}
 							onOpenSession={(path) => {
@@ -3510,6 +3591,13 @@ export function App() {
 								send({ type: "retry_vuln_review", id, ...(force ? { force: true } : {}) })
 							}
 							onReviewAllConfirmed={() => send({ type: "review_confirmed_vulns" })}
+							onRequestRetest={(ids) => setVulnRetestPending(ids)}
+							retest={vulnRetest}
+							onOpenRetestSession={(path) => {
+								openPage("chat");
+								send({ type: "switch_session", path });
+							}}
+							onDismissRetest={() => setVulnRetest(null)}
 						/>
 					) : page === "assets" ? (
 						<AssetLibraryPage
@@ -3537,8 +3625,15 @@ export function App() {
 							onExport={(filters) => send({ type: "export_assets", filters })}
 							onOpenVuln={openVulnFromAsset}
 						/>
+					) : page === "egress" ? (
+						<Page title={getLanguage() === "en" ? "Egress management" : "出网管理"}
+							description={getLanguage() === "en" ? "Manage the current project's outbound allowlist, network isolation and Agent requests." : "管理当前项目的出网白名单、网络隔离和 Agent 放行申请。"}>
+							<NetworkSecurityPanel key={activeProject?.id ?? "no-project"} project={activeProject} />
+						</Page>
 					) : page === "traffic" ? (
 						<TrafficPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} />
+					) : page === "container-security" ? (
+						<ContainerSecurityPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} onOpenModels={() => openPage("settings.model")} />
 					) : page === "mitm" ? (
 						<MitmPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} onSendToWebFuzz={(flowId) => {
 							if (!snapshot?.project) return;
@@ -3734,6 +3829,18 @@ export function App() {
 							onOpenCommanderEvents={(engineId) => send({ type: "engine_commander_events", id: engineId })}
 							hasProject={snapshot?.project !== null && snapshot?.project !== undefined}
 							judgeAvailable={modelLibrary?.resolved.judge != null}
+						supervisionViews={engineSupervisions}
+						supervisorAvailable={supervisorConfig.enabled}
+						supervisorDefaultStrategies={
+							supervisorConfig.defaultStrategies?.length
+								? supervisorConfig.defaultStrategies
+								: [
+										{
+											strategy: supervisorConfig.defaultStrategy,
+											customStrategyId: supervisorConfig.defaultCustomStrategyId,
+										},
+									]
+						}
 						/>
 	) : page === "supervisor" ? (
 					<SupervisorAuditPage
@@ -3743,6 +3850,7 @@ export function App() {
 						onRetryDetail={() => supervisorRequest.retry()}
 						projects={projects}
 						customStrategies={supervisorConfig.customStrategies}
+						engines={engines}
 						onQuery={(query) => {
 							send({ type: "supervisor_audit", ...query });
 						}}
@@ -4379,8 +4487,17 @@ export function App() {
 					onOpenAsset={openAssetFromVuln}
 					onRestore={(id) => restoreVulns([id])}
 					onRequestPurge={(id) => requestVulnDelete([id], true)}
+					onRequestRetest={(id) => setVulnRetestPending([id])}
 				/>
 			) : null}
+			<VulnRetestConfirm
+				pending={vulnRetestPending}
+				onConfirm={(ids) => {
+					setVulnRetestPending(null);
+					send({ type: "retest_vulns", ids });
+				}}
+				onCancel={() => setVulnRetestPending(null)}
+			/>
 			{branchOpen && page === "chat" ? (
 				<BranchModal
 					tree={tree}

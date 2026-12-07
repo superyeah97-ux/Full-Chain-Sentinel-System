@@ -2694,16 +2694,6 @@ body {
 	align-items: start;
 }
 
-.security-columns {
-	grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
-}
-
-@media (max-width: 900px) {
-	.security-columns {
-		grid-template-columns: 1fr;
-	}
-}
-
 .settings-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2748,6 +2738,24 @@ body {
 	display: block;
 	margin-bottom: 6px;
 	font-size: 15px;
+}
+
+/* The section switch of 设置 → 安全, spread across the page like the one of 设置 → 模型. */
+.security-section-nav .ant-segmented,
+.security-section-nav .ant-segmented-group {
+	width: 100%;
+}
+
+.security-section-nav .ant-segmented-item {
+	flex: 1;
+	text-align: center;
+}
+
+@media (max-width: 680px) {
+	.security-section-nav .ant-segmented-item-label {
+		padding-inline: 5px;
+		font-size: 12px;
+	}
 }
 
 /* ---------- Preset panel ---------- */
@@ -4360,11 +4368,13 @@ body {
 }
 
 .enginewiz-schedule {
-	margin: 12px 0;
+	margin: 0;
+	padding-top: 12px;
+	border-top: 1px solid var(--console-border);
 }
 
 .enginewiz-review {
-	margin: 12px 0;
+	margin: 16px 0 12px;
 }
 
 .enginewiz-foot {
@@ -4394,6 +4404,123 @@ body {
 
 .enginewiz-tip {
 	font-size: 12px;
+}
+
+/* Settings step: two blocks per row, equal height, full row for the wide ones. */
+.enginewiz-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.enginewiz-group {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	height: 100%;
+	padding: 14px 16px;
+	border: 1px solid var(--console-border);
+	border-radius: 10px;
+	background: var(--ant-color-bg-container);
+}
+
+.enginewiz-group--wide {
+	grid-column: 1 / -1;
+}
+
+.enginewiz-group__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 10px;
+}
+
+.enginewiz-group__head > .ant-typography-secondary {
+	font-size: 12px;
+}
+
+.enginewiz-hint {
+	font-size: 12px;
+}
+
+.enginewiz-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.enginewiz-field > .ant-typography {
+	font-size: 12px;
+}
+
+.enginewiz-limits {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.enginewiz-limits__row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+	gap: 10px 12px;
+}
+
+.enginewiz-options {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	flex: 1;
+}
+
+.enginewiz-group .enginewiz-card {
+	flex: 1;
+	align-items: center;
+}
+
+.enginewiz-group .enginewiz-card > .ant-radio {
+	align-self: center;
+}
+
+.enginewiz-inline {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	min-width: 0;
+}
+
+.enginewiz-inline__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+/* The schedule form's own grid gutters would push its fields off the block's left edge. */
+.enginewiz-group .enginehub-scheduleform > .ant-row {
+	margin-inline: 0;
+}
+
+.enginewiz-group .enginehub-scheduleform > .ant-row > .ant-col {
+	padding-inline: 0;
+}
+
+.enginewiz-group .enginehub-scheduleform__start {
+	max-width: 260px;
+}
+
+@media (min-width: 768px) {
+	.enginewiz-group .enginehub-scheduleform > .ant-row > .ant-col + .ant-col {
+		padding-inline-start: 12px;
+	}
+}
+
+@media (max-width: 860px) {
+	.enginewiz-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 /* ---------- Doctrine manager ---------- */
@@ -7570,6 +7697,10 @@ body {
 .settings-page .security-form {
 	max-width: 420px;
 	margin-top: 0;
+}
+/* The entry form carries a link that is one long line; 420px would cut it. */
+.settings-page .security-form.security-entry {
+	max-width: 640px;
 }
 .app {
 	height: 100dvh;

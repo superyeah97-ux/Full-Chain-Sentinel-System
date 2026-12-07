@@ -9,13 +9,13 @@
 | --- | --- |
 | 上行消息 | 13 种 |
 | 下行消息 | 12 种 |
-| 处理代码 | `packages/web/src/server.ts` 第 3289–3441 行（13 条上行消息的处理分支）、第 391–409 行（`runFileAction`，五条修改文件的分支共用）、第 500–503 行（终端管理器，广播 `terminal_output` 和 `terminal_exit`） |
-| 运行时方法 | `packages/web/src/sentinel-session.ts` 的 `listFiles` 到 `makeDirectory`，第 4858–4905 行 |
+| 处理代码 | `packages/web/src/server.ts` 第 3432–3584行（13 条上行消息的处理分支）、第 406–424行（`runFileAction`，五条修改文件的分支共用）、第 515–518行（终端管理器，广播 `terminal_output` 和 `terminal_exit`） |
+| 运行时方法 | `packages/web/src/sentinel-session.ts` 的 `listFiles` 到 `makeDirectory`，第 5011–5062行 |
 | 辅助代码 | `packages/web/src/files.ts`（路径检查、读写）、`packages/web/src/folder-archive.ts`（打包任务）、`packages/web/src/terminal.ts`（终端） |
 
 字段形状以两份类型文件为准，本域涉及的类型在两边结构一致：
 
-- 服务端视角：`packages/web/src/protocol.ts` 的 `SentinelFileEntry`、`SentinelFilePreview`、`SentinelTerminalSession`（第 575–613 行）。
+- 服务端视角：`packages/web/src/protocol.ts` 的 `SentinelFileEntry`、`SentinelFilePreview`、`SentinelTerminalSession`（第 577–615行）。
 - 浏览器视角：`packages/web/webui/src/types.ts` 里的同名类型。
 
 通用约定见 [README](README.md)。每个上行消息下面的表里：
@@ -340,6 +340,8 @@
 
 打开当前项目的终端，也就是在这个项目的容器里启动一个 shell。终端面板每次打开都发这条消息。
 
+每次打开（包括接回已有 shell）先检查容器运行及暂停状态。已暂停时拒绝打开，不执行 `docker exec`，也不自动解除暂停；需要先查看安全设置的原因，再在项目页启动或重建工作容器。构建工具镜像和重启容器不会更改已有容器的权限。
+
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `projectId` 必填，当前项目的 `id`；`cols` 必填，面板量到的列数；`rows` 必填，面板量到的行数 |
@@ -373,6 +375,7 @@ shell 的要求：
 - `项目没有容器，终端不可用`：当前项目没有容器。
 - `终端项目与当前项目不匹配`：`projectId` 不是当前项目的 `id`。
 - `项目容器未运行：{container}`：容器没有在运行。`{container}` 是容器名。
+- `项目工作容器已暂停：{container}。请到「执行与审计 → 出网管理」查看原因，再到「项目」页启动或重建工作容器；构建镜像不会替换已有容器。`：容器正在暂停保护中。
 
 新 shell 启动后打印的内容（提示符等）以广播 `terminal_output` 到达，排在 `terminal_state` 后面。
 

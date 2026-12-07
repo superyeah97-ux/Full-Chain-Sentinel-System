@@ -48,6 +48,21 @@ export const EN_MESSAGES: Record<string, string> = {
 	"按 CVSS 3.1 指标重新计算等级与分数。这条如果已被手动改过等级，也会覆盖等级；状态保留，时间线里会记录":
 		"Recalculate the rating using CVSS 3.1, replacing manual ratings while preserving status and recording the change",
 	"漏洞状态无效。": "Invalid finding status.",
+	复测: "Retest",
+	复测选中: "Retest selected",
+	复测漏洞: "Retest findings",
+	开始复测: "Start retest",
+	"将开启一个新对话，自动复测 {count} 条漏洞。":
+		"A new conversation will be opened to retest {count} findings automatically.",
+	"复测结论会写入每条漏洞的时间线；漏洞状态由你在复测完成后手动更改。":
+		"The retest result is written to each finding's timeline; you change the finding's status yourself once it is done.",
+	"复测已启动：{count} 条漏洞正在新对话里自动复测。":
+		"Retest started: {count} findings are being retested in a new conversation.",
+	打开复测对话: "Open retest conversation",
+	知道了: "Got it",
+	"没有可以复测的漏洞记录（可能已被删除、移入回收站，或属于其他项目）":
+		"No finding can be retested (it may have been deleted, moved to the recycle bin, or belong to another project)",
+	复测对话创建失败: "The retest conversation could not be created",
 	"历史待确认状态已迁移为已确认；评审进度独立显示。":
 		"Migrated the historical pending status to confirmed; review progress is shown separately.",
 	获取远端模型列表: "Fetch remote models",
@@ -810,6 +825,7 @@ export const EN_MESSAGES: Record<string, string> = {
 	"{action}失败：目标已存在": "{action} failed: target already exists",
 	"{api} · {endpoint}": "{api} · {endpoint}",
 	"{api}（当前值）": "{api} (current value)",
+	"{model}（跟随主模型）": "{model} (follows the Main model)",
 	"{assigned} / {total} 已分配 · 点击「更换」选择模型":
 		"{assigned} / {total} assigned · click “Change” to pick a model",
 	"{calls} 次调用 · {episodes} 个 episode": "{calls} calls · {episodes} episodes",
@@ -1798,6 +1814,11 @@ export const EN_MESSAGES: Record<string, string> = {
 		"Approval mode: each command waits for the operator before it runs; AI approval: a gatekeeper model judges each command first and returns its reason to the agent when it blocks one; Auto: no interception at all. Switching affects this session only",
 	审批记录: "approval records",
 	容器: "Container",
+	容器守护模型: "Container guard model",
+	"容器守护模型把输出额度都用在思考上，没有写出结论。给它换一个不思考的模型。":
+		"The container guard model spent its output budget on thinking and wrote no verdict. Give the role a model that does not think.",
+	"容器守护模型没有在规定时间内回答。": "The container guard model did not answer in time.",
+	"容器守护模型没有按要求回答一个 JSON 对象。": "The container guard model did not answer with a JSON object.",
 	"容器创建失败：{error}": "Failed to create container: {error}",
 	容器可启动: "Container starts",
 	"容器可启动，镜像内 shell 可用": "Container starts and the image's shell works",
@@ -2900,6 +2921,35 @@ export const EN_MESSAGES: Record<string, string> = {
 	监督策略: "Supervision strategy",
 	"监督策略切换为：{names}": "Supervision strategy switched to: {names}",
 	监督视图: "Supervision view",
+	"工程监督已覆盖本任务：{mode} · {strategy}": "Engagement supervision now covers this task: {mode} · {strategy}",
+	"本工程本小时的监督分析次数已用完，暂时只观察":
+		"This engagement has used up its supervision analyses for this hour; observing only for now",
+	工程监督模型返回了空回复: "The engagement supervisor model returned an empty reply",
+	"工程监督模型没有返回 JSON 对象": "The engagement supervisor model did not return a JSON object",
+	"工程监督模型请求超时（{seconds} 秒）；可在 设置 → 模型 → 监督 调大超时或换更快的模型":
+		"Engagement supervisor model request timed out ({seconds}s); raise the timeout or use a faster model in Settings → Models → Supervision",
+	"监督模型没有返回 JSON 对象": "The supervisor model did not return a JSON object",
+	这个工程没有开启监督: "Supervision is not enabled for this engagement",
+	这条建议已处理: "This suggestion has already been handled",
+	工程监督: "Engagement supervision",
+	开启工程监督: "Turn on engagement supervision",
+	"开启后每个 worker 会话都被任务级监督，跨任务观察者按小时预算分析整轮工程。":
+		"Every worker session is covered by task-level supervision; the cross-task observer analyses the whole run within an hourly budget.",
+	"只记录和总结，不改 worker": "Records and summarises only; it never changes the worker",
+	"建议先到这里，由你决定是否发送": "Suggestions stop here; you decide whether to send them",
+	跨任务观察: "Cross-task observation",
+	重复劳动: "Duplicate work",
+	给指挥官的建议: "Advice for the commander",
+	偏离目标: "Off target",
+	需要换思路: "Needs a new approach",
+	可以收尾: "Ready to wrap up",
+	本小时预算: "This hour's budget",
+	"已用 {used} / {limit} 次": "{used} / {limit} used",
+	分析次数: "Analyses",
+	"还没有分析结果。": "No analysis result yet.",
+	"还没有建议。": "No advice yet.",
+	创建后可在工程页随时修改: "You can change this on the run's page at any time",
+	未开启: "Off",
 	监督记录不存在: "Supervision record not found",
 	目录: "Folder",
 	目录不存在或不可读: "Directory does not exist or is unreadable",
@@ -3404,6 +3454,7 @@ export const EN_MESSAGES: Record<string, string> = {
 	进度与停止按每个会话的最新状态统计: "Progress and stop reasons are counted from each session's latest status",
 	进度快照: "Progress snapshot",
 	进行中: "In progress",
+	进程判定: "Process verdict",
 	连接: "Connection",
 	"连接 {host} 失败：{error}": "Failed to connect to {host}: {error}",
 	"连接「设置 → MCP」中配置的服务器并使用它们的工具（项目目录与配置目录里的 mcp.json 都不读）":
@@ -4106,6 +4157,27 @@ export const EN_MESSAGES: Record<string, string> = {
 	"退出登录在侧栏底部；修改密码后其他已登录的会话（包括别的浏览器）会全部退出。":
 		"Sign out from the sider footer. Changing the password signs out every other session, including other browsers.",
 	"密码只以哈希存在本机，从不保存明文。": "The password is stored only as a local hash, never in plain text.",
+	免密登录: "Passwordless sign-in",
+	启用免密登录: "Enable passwordless sign-in",
+	免密字符串: "Secret string",
+	"免密字符串只能是字母、数字、下划线或连字符，长度 16 到 128 个字符":
+		"The secret string may contain only letters, digits, underscores and hyphens, 16 to 128 characters",
+	免密登录开关无效: "The passwordless sign-in switch is invalid",
+	"免密登录已保存。": "Passwordless sign-in saved.",
+	完整链接: "Full link",
+	"这是当前生效的链接。": "This is the link in effect right now.",
+	"保存后才会生效。": "It takes effect once saved.",
+	"生成一个链接，打开即可免密登录。它等同于管理员密码：拿到链接的人拥有全部权限，访问时会把其他已登录的终端挤下线。修改管理员密码后链接自动失效。":
+		"Create a link that signs in without a password. It is equivalent to the administrator password: whoever holds it has full access, and opening it signs out every other terminal. Changing the administrator password invalidates the link.",
+	随机生成: "Generate randomly",
+	复制链接: "Copy link",
+	显示: "Show",
+	"复制失败，请选中链接手动复制。": "Copying failed. Select the link and copy it yourself.",
+	安全设置分区: "Security settings sections",
+	"修改密码后，免密登录链接同时失效，需要重新开启。":
+		"Changing the password also invalidates the passwordless link; switch it on again to use it.",
+	"免密字符串原样保存在服务端的 auth.json 中，不像密码那样只存哈希。":
+		"The secret string is stored as is in the server's auth.json, not hashed like the password.",
 	监督设置: "Supervisor settings",
 	全局默认与新会话的默认值: "Global defaults and the default for new sessions",
 	"先保存到列表，再点上方「保存监督设置」写入配置。":
@@ -4310,6 +4382,9 @@ export const EN_MESSAGES: Record<string, string> = {
 	"结束这次建模（{title}），Agent 回到普通工作": "End this modeling run ({title}); the agent returns to normal work",
 	"{title} · {paths} 路径 / {apis} 条源码映射": "{title} · {paths} paths / {apis} source mappings",
 	结束这条对话正在写的那条记录: "Close the record this conversation is writing",
+	工具能力: "Tool capabilities",
+	凭据中心: "Credential vault",
+	工程能力开关格式错误: "Invalid engineering capability switch",
 };
 
 export function translate(language: UiLanguage, source: string, vars?: Record<string, string | number>): string {

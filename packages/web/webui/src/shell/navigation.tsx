@@ -32,6 +32,7 @@ import {
 	RadarChartOutlined,
 	RobotOutlined,
 	SafetyCertificateOutlined,
+	SafetyOutlined,
 	SearchOutlined,
 	SendOutlined,
 	SettingOutlined,
@@ -98,7 +99,9 @@ export const NAV_GROUPS: { group: string; icon: MenuIcon; items: MenuEntry[] }[]
 		group: "执行与审计",
 		icon: AuditOutlined,
 		items: [
+			{ page: "egress", label: getLanguage() === "en" ? "Egress management" : "出网管理", icon: GlobalOutlined },
 			{ page: "traffic", label: getLanguage() === "en" ? "Traffic" : "流量", icon: ApiOutlined },
+			{ page: "container-security", label: getLanguage() === "en" ? "Container security" : "容器安全", icon: SafetyOutlined },
 			{ page: "gates", label: t("审批"), icon: AuditOutlined },
 			{ page: "supervisor", label: t("监督"), icon: EyeOutlined },
 			{ page: "work-process", label: getLanguage() === "en" ? "Work links" : "工作链路", icon: ApartmentOutlined },

@@ -1,6 +1,6 @@
 # Full Chain Sentinel System
 
-**English** | [简体中文](README.md) · **Version 2.3.7**
+**English** | [简体中文](README.md) · **Version 2.3.8**
 
 An authorized penetration-testing agent by Zhigong Shanfang Lab, built on [pi](https://github.com/earendil-works/pi). A bilingual web console brings Web, mini-program, and mobile testing together with project environments, approval, and evidence management.
 
@@ -47,6 +47,8 @@ On Windows, extract `sentinel-web-windows-x64.zip` and run `.\sentinel-web.exe` 
 Open the **complete entry URL** printed at startup. Create an account, accept the authorized-use statement, prepare the tool image under Settings → Environment, and add an endpoint and assign the main model under Settings → Models. Then create a project.
 
 New projects have a work container and a persistent gateway. Switching proxies does not recreate the work container.
+
+Under Settings → Security, enable **Block private network connections** for the current project; it defaults off. This restricts container access to private networks, the host, other containers, and cloud metadata, with IP/CIDR, protocol, and port exceptions. Existing containers need an explicit rebuild to reduce privileges; `/work` survives, other installations do not. macOS, Linux, and Windows require Linux containers. See [security boundaries](docs/security.en.md).
 
 Start with the main model and let auxiliary roles follow it, then assign dedicated models as needed. **Test connection** makes a minimal streaming call through the pi SDK using the saved protocol, credentials, custom headers, and compatibility settings. Save edits before testing.
 
@@ -292,7 +294,7 @@ Open the conversation’s Files panel to upload or preview artifacts and downloa
 
 ### 20. Report center
 
-Archive reports from conversations, persistent goals, and engagement summaries under the globally selected project. Reports have two types: Markdown documents and HTML documents laid out by a template. After Reports is enabled in a conversation, the agent submits reports and evidence after substantive testing; ordinary questions do not generate reports. An engagement has one final report from its commander and finishes only after archival succeeds; its task conversations do not submit separate reports.
+Archive reports from conversations, persistent goals, and engagement summaries under the globally selected project. Reports have two types: Markdown documents and HTML documents laid out by a template. After Reports is enabled in a conversation, the agent submits reports and evidence after substantive testing; ordinary questions do not generate reports. Each completion saves a new commander report version and finishes only after archival succeeds; earlier versions remain available, and task conversations do not submit separate reports. Engagements have separate full-width Commander and Tasks pages. The same input accepts questions and additional work after completion: questions keep the completed state; dispatching or continuing a task checks the environment and reopens the same engagement. Commander history survives restarts.
 
 Search reports, filter by source, inspect rendered content or source, zoom images, download, and delete. Edit the title and Markdown on the left with a live preview on the right, including the selected HTML layout; save or cancel changes, recover drafts, and detect conflicting edits. Open a standalone report page and share its URL with authenticated console users without changing their active project. Download a complete ZIP bundle containing the report, images, attachments, and linked finding evidence. Markdown reports offer a separate `.md` download; HTML reports offer a single `.html` file with embedded images. Archived materials remain available after containers stop, are recreated, or are deleted.
 
@@ -346,6 +348,20 @@ This analysis runs independently of supervision and does not send instructions t
 
 Connect WAF, firewall, or security-monitoring sources under Intelligence → Threat tracing. Sources use individual tokens to submit source IPs and alert metadata. The console deduplicates them per project and, when automatic analysis is enabled and its threshold is reached, creates tracing engagements using the selected doctrine. See [source integration and batch policies](docs/threat-intelligence.md) (Chinese).
 
+<a id="container-security"></a>
+
+### 26. Container security
+
+Enable it per project under Execution & Audit → Container security; it is off by default. The console then starts a sidecar collector container `sentinel-watch-<project id>` for the project: it shares the host PID namespace, has no network, keeps only `SYS_PTRACE`, `DAC_READ_SEARCH` and `CAP_KILL`, reads `/proc` and key files, and never intercepts a process. It samples the work container's processes periodically (15 seconds by default) and checks persistence files, core programs and instruction files in the workspace (every 10 minutes by default). The console journals every command it runs itself and tags each `docker exec` with an environment marker; during reconciliation a process its command explains counts as expected, one nothing explains goes to the model or is marked suspicious by behaviour, and a process whose marker was not issued by the console counts as of unknown origin. Processes already running when monitoring starts are the baseline: listed, never judged. A honeypot that makes the agent load a file whose detached process calls back to the attacker's server after the command ends raises a high-severity alert with the target address; a process still talking to the network after its command ended is pushed too, and one that only resolved DNS is medium. Files changed by the console's own file tools do not raise alerts. Alerts keep the latest 500 per project, and pushes use the new "container security alerts" notification category.
+
+The page has three sub-pages — Alerts, Processes, Inspection log — with the monitoring state and the AI judgment section above them. "Check now" samples and judges immediately, "Full check" also scans persistence and key files, and "Inspect now" runs every process through the pipeline. The process table lists each process by origin, verdict and established connections, can be searched by command or PID, can show only unacknowledged and suspicious entries, and opens to the full command, working directory, verdict basis and evidence (script head, memory maps, code repository origin, executable SHA-256). A running process can be given extra evidence or force-ended (with a second confirmation; the collector signals it only after checking the process start time and that it belongs to this project's work container). Settings change the process and file check intervals, disable a single rule temporarily (a disabled rule only marks the process list, with no alert and no push), and maintain executable / address / domain allowlists and extra target scope. The page refreshes every 5 seconds and slows down while the tab is hidden.
+
+**AI judgment and automatic response**: processes the rules cannot explain go to the "container guard" model role (`guard`, follows the main model by default; pick a model that does not think). The console writes one process as a narrative and asks the model for a single JSON object: one of four classes, two 0–1 confidences, one sentence of reasoning and one sentence of advice; the smaller of the two confidences is the score. From the alert threshold (0.4 by default) the alert becomes high severity and is pushed; from the kill threshold (0.8 by default), with no protection in the way, the console ends that process and the processes it started that are still running (at most 32 at a time) and records the result in the alert's `aiAction`. AI can only add, never veto: an alert the rules already made high is not downgraded because the model called it normal, high alerts are pushed without waiting for the model, and a hackback verdict pushes once more with the reasoning and advice. The model itself has no tools and no execution rights; its "advice" is text for the operator. Why a process was not ended is recorded in `held`: the project turned automatic response off, the score was below the threshold, a console command names the process, it is the console's own traffic watchdog, it is allowlisted, a person started it in the web terminal, it had already exited, nothing outside the model corroborated it, or the analysis was manual. A manual "AI analysis" never ends a process.
+
+**Periodic inspection and the inspection log**: every 15 minutes by default (can be turned off) the console takes a fresh sample and runs every process through a screen — at most 50 processes per call, each scored — then judges in full the top 8 scoring 0.3 or above; only the full judgments raise alerts or trigger automatic response, and baseline processes are included. Every finished inspection, scheduled or manual, is recorded with its result, the number of screened and fully judged processes, its duration and the model used; processes judged benign are recorded too. Expanding an entry shows each fully judged process as it was — command, verdict, reasoning, and what was done (which processes were ended, or why none was) — and links to the process if it is still running or to its alert. The log is stored per project, keeps the latest 500 entries, survives turning monitoring off, and survives a console restart.
+
+Stopping, rebuilding or deleting a project handles the collector container accordingly, and deleting a project removes its data as well.
+
 See the [feature reference](docs/features.en.md), [usage guide](docs/usage.en.md), and [security boundaries](docs/security.en.md) for requirements, workflows, and limitations.
 
 ---
@@ -371,6 +387,7 @@ See the [feature reference](docs/features.en.md), [usage guide](docs/usage.en.md
 | Check rules, targets, scheduled engagements | [Security checks](docs/security-checks.md) (Chinese) |
 | Goal trees, workflow graphs, historical analysis, evidence | [Work process](docs/work-process.md) (Chinese) |
 | WAF / firewall alert integration and tracing engagements | [Threat tracing](docs/threat-intelligence.md) (Chinese) |
+| Work-container process monitoring, AI judgment, automatic response, inspection log | [Container security](#container-security) |
 | Local and remote plugins | [Plugin center](docs/plugin-center.md) (Chinese) |
 | Plugin development and frontend | [Authoring](docs/plugin-authoring.md) · [Plugin UI](docs/plugin-ui.md) (Chinese) |
 | Repository structure, builds, tests | [Development](docs/development.en.md) |

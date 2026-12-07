@@ -24,18 +24,27 @@ import {
 	createAuth,
 	createLoginLimiter,
 	hasValidSession,
+	isPasswordlessPath,
 	issueSessionToken,
+	type PasswordlessView,
+	passwordlessTokenOf,
+	passwordlessTokenProblem,
+	passwordlessView,
 	readStoredAuth,
 	revokeSessions,
 	type StoredAuth,
 	sessionCookieHeader,
+	setPasswordless,
 	validateCredentials,
 	verifyLogin,
+	verifyPasswordlessToken,
 } from "./auth.ts";
 import { CodeMonitorManager } from "./code-monitor.ts";
 import { CodeMonitorStore, codeMonitorDbPath } from "./code-monitor-store.ts";
 import { consoleSessionEvent } from "./console-events.ts";
 import { broadcastConsoleMessage, keepConsoleAlive, sendConsoleMessage } from "./console-socket.ts";
+import { ContainerSecurityManager } from "./container-security.ts";
+import { handleContainerSecurityApi } from "./container-security-api.ts";
 import { Credentials } from "./credentials.ts";
 import { buildImage, containerStates, deleteProjectWorkDir } from "./docker.ts";
 import { deleteDoctrine, listDoctrines, saveDoctrine } from "./doctrines.ts";
@@ -54,8 +63,14 @@ import { IosGateway } from "./ios-gateway.ts";
 import { MitmCenter } from "./mitm.ts";
 import { handleMitmApi } from "./mitm-api.ts";
 import { readProviderModelConfig } from "./model-config.ts";
+import { handleNetworkSecurityApi } from "./network-security-api.ts";
 import { DEFAULT_TEST_URL } from "./node-test.ts";
-import { buildCodeMonitorNotification, hasEnabledNotifyChannel, sendNotifications } from "./notify.ts";
+import {
+	buildCodeMonitorNotification,
+	buildContainerSecurityNotification,
+	hasEnabledNotifyChannel,
+	sendNotifications,
+} from "./notify.ts";
 import { buildOpenVpnProfile } from "./openvpn.ts";
 import {
 	deletePreset,
@@ -601,7 +616,7 @@ export async function startSentinelServer(
 						if (!workProcesses) throw new Error("工作链路服务不可用");
 						await workProcesses.control({ projectId: engine.projectId, kind: "engine", id: engine.id }, "enable");
 					},
-					archiveReport: async (engine, markdown, reportTemplate, fields) => {
+					archiveReport: async (engine, markdown, reportTemplate, fields, version) => {
 						const project = listProjects(agentDir).projects.find((entry) => entry.id === engine.projectId);
 						if (!project) throw new Error("工程所属项目不存在，无法归档报告。");
 						await submitReport({
@@ -613,8 +628,8 @@ export async function startSentinelServer(
 								engineId: engine.id,
 								engineName: engine.name,
 							},
-							key: `engine:${engine.id}:${createHash("sha256").update(markdown).digest("hex")}`,
-							title: `${engine.name.slice(0, 110)} 总报告`,
+							key: `engine:${engine.id}:v${version}:${createHash("sha256").update(markdown).digest("hex")}`,
+							title: `${engine.name.slice(0, 100)} 总报告 v${version}`,
 							markdown,
 							workDir: project.workDir,
 							container: project.container,
@@ -638,6 +653,13 @@ export async function startSentinelServer(
 						broadcastEnvironment();
 						return report.ok ? { ok: true } : { ok: false, error: blockedReason(report) };
 					},
+					// Engineering supervision: the runtime owns the worker sessions, the
+					// engine manager owns the cross-task observer.
+					taskSupervisorStates: (engineId) => runtime.engineTaskSupervisorStates(engineId),
+					setTaskSupervision: (engineId, supervision) => {
+						runtime.setEngineTaskSupervision(engineId, supervision);
+					},
+					onSupervisionChange: (engineId, view) => broadcast({ type: "engine_supervision", engineId, view }),
 				},
 				// Task sessions are created by the runtime in the project's normal
 				// session directory, so they are first-class conversations.
@@ -749,6 +771,21 @@ export async function startSentinelServer(
 				})
 			: undefined;
 	codeMonitors?.start();
+	const containerSecurity = agentDir
+		? new ContainerSecurityManager(agentDir, {
+				listProjects: () => listProjects(agentDir).projects,
+				projectTargets: (projectId) =>
+					(engines?.listEngines(projectId) ?? []).flatMap((engine) => engine.targets.map((entry) => entry.target)),
+				notify: async (project, alert) => {
+					const config = runtime.getNotifyConfig();
+					if (!hasEnabledNotifyChannel(config, "containerSecurity")) return false;
+					const { title, markdown } = buildContainerSecurityNotification(alert, project.name, config.summaryLimit);
+					const status = await sendNotifications(config, title, markdown, "containerSecurity");
+					runtime.recordNotifyStatus({ ...status, subject: title });
+					return status.ok;
+				},
+			})
+		: undefined;
 	const intelligenceStore = agentDir ? new IntelligenceStore(join(agentDir, "intelligence.db")) : undefined;
 	const intelligence =
 		intelligenceStore && engines && agentDir
@@ -1351,6 +1388,88 @@ export async function startSentinelServer(
 	}
 
 	/**
+	 * The passwordless entry, `GET /auth/auto/<string>`: log in and go to the
+	 * console. It runs before the gate, so a bookmark works on a console the
+	 * search engines are not meant to find, and it hands out the gate cookie
+	 * too. Everything else about the path is a plain 404 — the same answer the
+	 * gate gives — so a wrong string never reveals that the entry exists, or
+	 * whether it is switched on. Only GET logs in: a link preview or a scanner
+	 * sending HEAD must not replace the session of whoever is logged in.
+	 */
+	function handlePasswordlessEntry(request: IncomingMessage, response: ServerResponse, path: string): void {
+		const stored = authEnabled && agentDir ? readStoredAuth(agentDir) : null;
+		if (
+			request.method !== "GET" ||
+			!agentDir ||
+			!stored ||
+			!isPasswordlessPath(path) ||
+			!verifyPasswordlessToken(stored, passwordlessTokenOf(path))
+		) {
+			sendGateNotFound(response);
+			return;
+		}
+		// Like a password login, this is the one valid terminal now.
+		const token = issueSessionToken(revokeSessions(agentDir, stored));
+		// Two cookies go in two headers; Set-Cookie cannot be folded into one.
+		const setCookie = [sessionCookieHeader(token.value, token.maxAge)];
+		if (gateEnabled) setCookie.push(gateCookieHeader(gateToken));
+		response.writeHead(302, {
+			location: "/",
+			"cache-control": "no-store",
+			"referrer-policy": "no-referrer",
+			"set-cookie": setCookie,
+		});
+		response.end();
+		disconnectClients("session_replaced");
+	}
+
+	/**
+	 * Read or change the passwordless entry. Reading needs nothing but the
+	 * session: it shows the operator the URL the settings page is for. Changing
+	 * it asks for the password again, because the result is a way to skip it.
+	 */
+	async function handlePasswordlessSettings(request: IncomingMessage, response: ServerResponse): Promise<void> {
+		const stored = currentAuth();
+		if (request.method === "GET") {
+			sendJson(response, stored ? passwordlessView(stored) : PASSWORDLESS_OFF);
+			return;
+		}
+		if (!agentDir) {
+			sendJson(response, { error: t("缺少配置目录") }, 500);
+			return;
+		}
+		if (!stored || !hasValidSession(stored, request)) {
+			sendJson(response, { error: t("未登录") }, 401);
+			return;
+		}
+		const body = await readJsonBody(request);
+		if (!body) {
+			sendJson(response, { error: t("请求体不是合法的 JSON") }, 400);
+			return;
+		}
+		// Read after the body: a delayed request must not rewrite old credentials.
+		const latest = currentAuth();
+		if (!latest || !hasValidSession(latest, request)) {
+			sendJson(response, { error: t("未登录") }, 401);
+			return;
+		}
+		if (!verifyLogin(latest, latest.username, textField(body, "current"))) {
+			sendJson(response, { error: t("当前密码不正确") }, 400);
+			return;
+		}
+		const problem = body.enabled === false ? null : passwordlessTokenProblem(textField(body, "token"));
+		const invalid = body.enabled !== true && body.enabled !== false ? t("免密登录开关无效") : problem;
+		if (invalid) {
+			sendJson(response, { error: invalid }, 400);
+			return;
+		}
+		const updated = setPasswordless(agentDir, latest, body.enabled ? textField(body, "token") : null);
+		sendJson(response, passwordlessView(updated));
+	}
+
+	const PASSWORDLESS_OFF: PasswordlessView = { enabled: false, token: null, path: null, updatedAt: null };
+
+	/**
 	 * Records the promise for this account. The body has to say `accepted: true`:
 	 * the checkbox is the point, so an empty POST must not be enough.
 	 */
@@ -1658,6 +1777,12 @@ export async function startSentinelServer(
 			serveStatic(webuiDistDir(), path, response);
 			return;
 		}
+		// The passwordless entry comes before the gate too: it carries its own
+		// secret in the path, and it is what a bookmark on a gated console opens.
+		if (path.startsWith("/auth/auto/")) {
+			handlePasswordlessEntry(request, response, path);
+			return;
+		}
 		// The gate answers before anything else — before the auth endpoints too, so a
 		// scanner that does not know the entry URL never learns that a console, or its
 		// first-run setup flow, is here at all.
@@ -1776,6 +1901,25 @@ export async function startSentinelServer(
 				void handleMitmApi(request, response, mitm, {
 					project: () => runtime.currentProject,
 					authorized: () => !authEnabled || hasValidSession(currentAuth(), request),
+				});
+				return;
+			}
+			if (path === "/api/container-security" || path.startsWith("/api/container-security/")) {
+				void handleContainerSecurityApi(request, response, containerSecurity, {
+					project: () => runtime.currentProject,
+					authorized: () =>
+						(!authEnabled || hasValidSession(currentAuth(), request)) &&
+						!consentFor(currentAuth()?.username ?? null).required,
+				});
+				return;
+			}
+			if (path === "/api/projects/network-security") {
+				void handleNetworkSecurityApi(request, response, agentDir, {
+					changed: broadcastProjects,
+					project: () => runtime.currentProject,
+					authorized: () =>
+						(!authEnabled || hasValidSession(currentAuth(), request)) &&
+						!consentFor(currentAuth()?.username ?? null).required,
 				});
 				return;
 			}
@@ -1902,6 +2046,12 @@ export async function startSentinelServer(
 				void handleChangePassword(request, response);
 				return;
 			}
+			// The passwordless entry is about the HTTP session, like the password
+			// it stands in for, so it stays reachable before the promise too.
+			if (path === "/api/auth/passwordless" && (request.method === "GET" || request.method === "POST")) {
+				void handlePasswordlessSettings(request, response);
+				return;
+			}
 			// One chat attachment: the raw body is the file, `name` is what to call
 			// it. It lands in the active project's work dir, which is the directory
 			// the agent reads in a container session and in a host session alike.
@@ -2025,6 +2175,7 @@ export async function startSentinelServer(
 		});
 		// Engineering mode: the board and doctrine list are pushed per connect.
 		broadcastEngines(socket);
+		sendTo(socket, { type: "engine_supervision_list", views: engines?.supervisionViews() ?? [] });
 		if (agentDir) sendTo(socket, { type: "doctrines", doctrines: listDoctrines(agentDir) });
 		if (agentDir) sendTo(socket, { type: "gatekeeper_config", config: runtime.getGatekeeperConfig() });
 		if (agentDir) sendTo(socket, { type: "model_library", library: runtime.getModelLibrary() });
@@ -3519,6 +3670,22 @@ export async function startSentinelServer(
 					broadcastVulns();
 					return;
 				}
+				case "retest_vulns": {
+					// A retest runs the agent in a new conversation, so it needs the same
+					// container backend as a prompt.
+					const report = await ensureEnvironment();
+					if (!report.ok) {
+						sendError(socket, blockedReason(report));
+						broadcastEnvironment();
+						return;
+					}
+					// What the retest may do is decided by the conversation it opens: it
+					// reads these findings and reports on them, and changes nothing. The
+					// hub-change hook broadcasts the timeline entries it leaves.
+					const started = await runtime.startVulnRetest(message.ids);
+					sendTo(socket, { type: "vuln_retest_started", ...started });
+					return;
+				}
 				case "preview_vuln_delete": {
 					// The dialog shows what goes with the records: to the recycle bin, or
 					// out of it for good. Nothing happens until the operator confirms.
@@ -4420,7 +4587,7 @@ export async function startSentinelServer(
 				}
 				case "engine_report_snapshot": {
 					if (!engines) return;
-					const reportView = engines.reportSnapshot(message.id);
+					const reportView = engines.reportSnapshot(message.id, message.version);
 					sendTo(socket, {
 						type: "engine_report",
 						id: message.id,
@@ -4652,6 +4819,8 @@ export async function startSentinelServer(
 							page: message.page,
 							pageSize: message.pageSize,
 							projectId: message.projectId,
+							engineId: message.engineId,
+							taskId: message.taskId,
 							search: message.search,
 							mode: message.mode,
 							progress: message.progress,
@@ -4689,6 +4858,37 @@ export async function startSentinelServer(
 						type: "supervisor_test_result",
 						...outcome,
 					} satisfies SentinelServerMessage);
+					return;
+				}
+				case "engine_supervision_set": {
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					engines.setSupervision(message.engineId, message.supervision);
+					broadcastEngines();
+					return;
+				}
+				case "engine_supervision_run_now": {
+					if (!engines) return;
+					engines.runSupervisionNow(message.engineId);
+					return;
+				}
+				case "engine_supervision_state":
+					sendTo(socket, {
+						type: "engine_supervision_list",
+						views: engines?.supervisionViews() ?? [],
+					} satisfies SentinelServerMessage);
+					return;
+				case "engine_supervision_advice_action": {
+					if (!engines) return;
+					const advice = await engines.actOnSupervisionAdvice(message.engineId, message.id, message.action);
+					broadcast({
+						type: "engine_supervision",
+						engineId: message.engineId,
+						view: engines.supervisionView(message.engineId),
+					});
+					if (advice.status === "sent") broadcastEngines();
 					return;
 				}
 				default:
@@ -4750,6 +4950,7 @@ export async function startSentinelServer(
 				environment,
 				close: () => {
 					workProcesses?.close();
+					containerSecurity?.dispose();
 					codeMonitors?.stop();
 					projectStorage?.dispose();
 					if (storageUpdateTimer) clearTimeout(storageUpdateTimer);

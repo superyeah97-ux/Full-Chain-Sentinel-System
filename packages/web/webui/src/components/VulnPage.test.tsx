@@ -24,7 +24,7 @@ import type {
 	SentinelVulnSummary,
 	SessionInfoView,
 } from "../types.ts";
-import { VulnDeleteBody, VulnDetailBody, VulnPage } from "./VulnPage.tsx";
+import { VulnDeleteBody, VulnDetailBody, VulnPage, VulnRetestBody } from "./VulnPage.tsx";
 
 const stats: SentinelVulnStats = {
 	total: 2,
@@ -73,11 +73,14 @@ const engines: SentinelEngine[] = [
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
+		capabilities: { droid: false, ios: false, credentials: false },
+		supervision: null,
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
+		reportVersions: [],
 		tasks: [
 			{
 				id: "t1",
@@ -117,11 +120,14 @@ const engines: SentinelEngine[] = [
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
+		capabilities: { droid: false, ios: false, credentials: false },
+		supervision: null,
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
+		reportVersions: [],
 		tasks: [],
 	},
 ];
@@ -149,6 +155,8 @@ function renderPage(options: {
 	/** How many findings match the filter in all; the two rows on the page by default. */
 	total?: number;
 	filterIds?: string[] | null;
+	/** The retest conversation the console started, when there is one. */
+	retest?: { sessionPath: string; count: number } | null;
 } = {}): string {
 	return renderToStaticMarkup(
 		createElement(VulnPage, {
@@ -180,6 +188,10 @@ function renderPage(options: {
 			onCancelDelete: () => {},
 			onRestore: () => {},
 			onRequestPurge: () => {},
+			onRequestRetest: () => {},
+			retest: options.retest ?? null,
+			onOpenRetestSession: () => {},
+			onDismissRetest: () => {},
 		}),
 	);
 }
@@ -275,6 +287,10 @@ test("without a project the page says so instead of rendering an empty ledger", 
 			onCancelDelete: () => {},
 			onRestore: () => {},
 			onRequestPurge: () => {},
+			onRequestRetest: () => {},
+			retest: null,
+			onOpenRetestSession: () => {},
+			onDismissRetest: () => {},
 		}),
 	);
 	expect(html).toContain("尚未选择项目");
@@ -362,6 +378,7 @@ test("the detail pane shows provenance, review opinion and the timeline", () => 
 			onOpenAsset: () => {},
 			onRestore: () => {},
 			onRequestPurge: () => {},
+			onRequestRetest: () => {},
 		}),
 	);
 	expect(html).toContain("内网打点 / Web 面侦察");
@@ -378,6 +395,8 @@ test("the detail pane shows provenance, review opinion and the timeline", () => 
 	expect(html).toContain("sh poc.sh");
 	expect(html).toContain("fixture proof");
 	expect(html).not.toContain("退回待确认");
+	// A live record can be retested from its detail as well.
+	expect(html).toContain("复测");
 });
 
 test("a recycled record opens read-only: it says who deleted it, and offers restore or erase instead of a review", () => {
@@ -394,6 +413,7 @@ test("a recycled record opens read-only: it says who deleted it, and offers rest
 				onOpenAsset: () => {},
 				onRestore: () => {},
 				onRequestPurge: () => {},
+				onRequestRetest: () => {},
 			}),
 		);
 	const base: SentinelVulnerability = {
@@ -416,10 +436,37 @@ test("a recycled record opens read-only: it says who deleted it, and offers rest
 	expect(html).not.toContain("标记已修复");
 	expect(html).not.toContain("重试评审");
 	expect(html).not.toContain("复核备注（回车提交，追加到时间线）…");
+	expect(html).not.toContain("复测");
 	// The timeline it carries is still there to read.
 	expect(html).toContain("移入回收站：靶点已下线");
 	// A live record keeps its review controls.
 	const { deletedAt: _at, deletedBy: _by, deleteReason: _reason, ...live } = base;
 	expect(render(live)).toContain("标记误报");
 	expect(render(live)).toContain("重试评审");
+});
+
+test("every live row offers a retest, and the recycle bin offers none", () => {
+	expect(renderPage()).toContain("复测");
+	const bin = renderPage({
+		filters: { deleted: true },
+		stats: { ...stats, total: 1, recycled: 1 },
+		total: 1,
+		items: [summary({ deletedAt: "2026-01-03T00:00:00.000Z", deletedBy: "操作员", deleteReason: "重复提交" })],
+	});
+	expect(bin).not.toContain("复测");
+});
+
+test("the retest confirmation says a new conversation runs it and the status stays the operator's", () => {
+	const html = renderToStaticMarkup(createElement(VulnRetestBody, { pending: ["v1", "v2"] }));
+	expect(html).toContain("将开启一个新对话，自动复测 2 条漏洞。");
+	expect(html).toContain("复测结论会写入每条漏洞的时间线");
+	expect(html).toContain("手动更改");
+});
+
+test("a started retest stays on the hub and offers the conversation that is running it", () => {
+	const html = renderPage({ retest: { sessionPath: "/sessions/retest.jsonl", count: 2 } });
+	expect(html).toContain("复测已启动：2 条漏洞正在新对话里自动复测。");
+	expect(html).toContain("打开复测对话");
+	// Without one there is nothing to open.
+	expect(renderPage()).not.toContain("打开复测对话");
 });

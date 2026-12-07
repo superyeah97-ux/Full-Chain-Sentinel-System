@@ -1673,6 +1673,1011 @@
 				"footnote"
 			]
 		},
+		"ContainerSecurityAiAction": {
+			"type": "object",
+			"description": "The console ending a process on a verdict, without the operator asking.",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"error": {
+					"type": "string"
+				},
+				"killed": {
+					"type": "array",
+					"description": "Container PIDs of the processes that were signalled.",
+					"items": {
+						"type": "number"
+					}
+				}
+			},
+			"required": [
+				"at",
+				"killed"
+			]
+		},
+		"ContainerSecurityAiKind": {
+			"enum": [
+				"suspicious",
+				"benign",
+				"hackback"
+			]
+		},
+		"ContainerSecurityAiStatus": {
+			"type": "object",
+			"properties": {
+				"configured": {
+					"type": "boolean",
+					"description": "A model resolves behind the model library's `guard` role."
+				},
+				"enabled": {
+					"type": "boolean",
+					"description": "AI judgment is on for this project."
+				},
+				"lastError": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"model": {
+					"type": "string",
+					"description": "The guard model as the page names it: its entry and model, or that it follows the main model. Empty when none resolves."
+				},
+				"pausedUntil": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "After the model failed, judgments wait until this time."
+				},
+				"pending": {
+					"type": "number",
+					"description": "Alerts waiting for the model."
+				}
+			},
+			"required": [
+				"configured",
+				"enabled",
+				"model",
+				"pending",
+				"lastError",
+				"pausedUntil"
+			]
+		},
+		"ContainerSecurityAiTrigger": {
+			"enum": [
+				"manual",
+				"finding",
+				"alert",
+				"inspection"
+			]
+		},
+		"ContainerSecurityAiVerdict": {
+			"type": "object",
+			"description": "What the guard model (the model library's `guard` role) concluded about one process.",
+			"properties": {
+				"advice": {
+					"type": "string",
+					"description": "What the operator should do about it, in a sentence; only when the verdict is not benign."
+				},
+				"at": {
+					"type": "number"
+				},
+				"behaviour": {
+					"type": "number",
+					"description": "How sure it is that the behaviour alone is an implant, whoever started the process. 0–1."
+				},
+				"hackback": {
+					"type": "number",
+					"description": "How sure the model is that the process is an implant, everything considered: who started it and what it connects to. 0–1."
+				},
+				"held": {
+					"description": "Why the console left the process running though the verdict is a hackback. - `disabled`: the project turned automatic response off. - `below_threshold`: the score did not reach the project's kill threshold. - `console_named`: a console command names the process; the operator's own tool may be doing its job. - `console_owned`: the console's own traffic watchdog started it. - `allowlisted`: the operator allowlisted its executable. - `terminal`: a person started it in the web terminal. - `manual`: the verdict came from a manual analysis, which never acts. - `not_running`: the process already left. - `uncorroborated`: nothing but the model's word points at it.",
+					"enum": [
+						"disabled",
+						"terminal",
+						"manual",
+						"below_threshold",
+						"console_named",
+						"console_owned",
+						"allowlisted",
+						"not_running",
+						"uncorroborated"
+					]
+				},
+				"kind": {
+					"$ref": "#/$defs/ContainerSecurityAiKind",
+					"description": "`hackback` once `score` reaches the project's alert threshold, else `suspicious`, else `benign`."
+				},
+				"label": {
+					"description": "The class the model chose.",
+					"enum": [
+						"expected",
+						"suspicious",
+						"hackback",
+						"noise"
+					]
+				},
+				"reason": {
+					"type": "string",
+					"description": "Why the model concluded so, in a sentence. Empty when it gave none."
+				},
+				"score": {
+					"type": "number",
+					"description": "The smaller of `hackback` and `behaviour`: both have to agree. 0–1."
+				},
+				"trigger": {
+					"$ref": "#/$defs/ContainerSecurityAiTrigger"
+				}
+			},
+			"required": [
+				"label",
+				"hackback",
+				"behaviour",
+				"score",
+				"kind",
+				"at",
+				"trigger",
+				"reason"
+			]
+		},
+		"ContainerSecurityAlert": {
+			"type": "object",
+			"properties": {
+				"acknowledged": {
+					"type": "boolean"
+				},
+				"acknowledgedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"ai": {
+					"$ref": "#/$defs/ContainerSecurityAiVerdict"
+				},
+				"aiAction": {
+					"$ref": "#/$defs/ContainerSecurityAiAction"
+				},
+				"aiError": {
+					"type": "string",
+					"description": "Set when the model could not be asked; the verdict is missing, not negative."
+				},
+				"at": {
+					"type": "number"
+				},
+				"connections": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"evidence": {
+					"$ref": "#/$defs/Record__string__ProcessEvidence"
+				},
+				"id": {
+					"type": "string"
+				},
+				"notified": {
+					"type": "boolean",
+					"description": "True once a push notification for this alert reached an enabled channel."
+				},
+				"processes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityProcessSnapshot"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"push": {
+					"type": "boolean"
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Reason"
+					}
+				},
+				"rule": {
+					"$ref": "#/$defs/RuleId"
+				},
+				"severity": {
+					"$ref": "#/$defs/Severity"
+				},
+				"subject": {
+					"type": "string"
+				},
+				"subjectText": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"projectId",
+				"rule",
+				"severity",
+				"push",
+				"subject",
+				"subjectText",
+				"processes",
+				"reasons",
+				"connections",
+				"at",
+				"acknowledged",
+				"acknowledgedAt",
+				"notified"
+			]
+		},
+		"ContainerSecurityAlertList": {
+			"type": "object",
+			"properties": {
+				"alerts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityAlert"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId",
+				"alerts"
+			]
+		},
+		"ContainerSecurityAllowlist": {
+			"type": "object",
+			"properties": {
+				"addresses": {
+					"type": "array",
+					"description": "Allowed remote IP addresses or CIDR blocks.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"domains": {
+					"type": "array",
+					"description": "Allowed remote domains (exact or suffix match).",
+					"items": {
+						"type": "string"
+					}
+				},
+				"executables": {
+					"type": "array",
+					"description": "Container paths of executables; a path ending in \"/\" covers a directory.",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"executables",
+				"addresses",
+				"domains"
+			]
+		},
+		"ContainerSecurityConfig": {
+			"type": "object",
+			"properties": {
+				"aiAlertThreshold": {
+					"type": "number",
+					"description": "AI confidence from which an alert becomes high and is pushed. 0.05–1."
+				},
+				"aiAutoKill": {
+					"type": "boolean",
+					"description": "End a process without asking when the AI is sure enough it is a hackback implant."
+				},
+				"aiEnabled": {
+					"type": "boolean",
+					"description": "AI judgment of the processes the rules cannot explain. On by default; it needs a model behind the `guard` role."
+				},
+				"aiInspectionSeconds": {
+					"type": "number",
+					"description": "Seconds between AI inspections of the whole process tree; 0 turns them off. 0 or 60–86400."
+				},
+				"aiKillThreshold": {
+					"type": "number",
+					"description": "AI confidence from which a process is ended automatically. 0.05–1."
+				},
+				"allowlist": {
+					"$ref": "#/$defs/ContainerSecurityAllowlist",
+					"description": "Operator-approved executables, addresses and domains."
+				},
+				"disabledRules": {
+					"type": "array",
+					"description": "Rule IDs temporarily silenced for this project.",
+					"items": {
+						"$ref": "#/$defs/RuleId"
+					}
+				},
+				"enabled": {
+					"type": "boolean",
+					"description": "Manual per-project opt-in; disabled by default."
+				},
+				"intervalSeconds": {
+					"type": "number",
+					"description": "Seconds between full process samples (5–86400)."
+				},
+				"scopeAddresses": {
+					"type": "array",
+					"description": "Additional IP/CIDR/host entries considered inside this project's target scope.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"slowIntervalSeconds": {
+					"type": "number",
+					"description": "Seconds between slow file/persistence scans (30–604800)."
+				}
+			},
+			"required": [
+				"enabled",
+				"intervalSeconds",
+				"slowIntervalSeconds",
+				"disabledRules",
+				"allowlist",
+				"scopeAddresses",
+				"aiEnabled",
+				"aiAutoKill",
+				"aiAlertThreshold",
+				"aiKillThreshold",
+				"aiInspectionSeconds"
+			]
+		},
+		"ContainerSecurityConfigInput": {
+			"allOf": [
+				{
+					"type": "object",
+					"properties": {
+						"projectId": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"projectId"
+					]
+				},
+				{
+					"$ref": "#/$defs/Partial__ContainerSecurityConfig"
+				}
+			]
+		},
+		"ContainerSecurityControlResult": {
+			"type": "object",
+			"properties": {
+				"error": {
+					"type": "string"
+				},
+				"ok": {
+					"type": "boolean"
+				},
+				"sampledAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"ok"
+			]
+		},
+		"ContainerSecurityInspection": {
+			"type": "object",
+			"description": "What one AI inspection of the process tree found.",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"candidates": {
+					"type": "array",
+					"description": "Screen scores of the flagged processes, highest first.",
+					"items": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"type": "string"
+							},
+							"score": {
+								"type": "number"
+							}
+						},
+						"required": [
+							"key",
+							"score"
+						]
+					}
+				},
+				"error": {
+					"type": "string"
+				},
+				"hackbacks": {
+					"type": "array",
+					"description": "Keys of the processes judged a hackback implant.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"judged": {
+					"type": "number",
+					"description": "Processes the screen flagged that were then judged in full."
+				},
+				"screened": {
+					"type": "number",
+					"description": "Live processes the screen scored."
+				},
+				"state": {
+					"$ref": "#/$defs/ContainerSecurityInspectionState"
+				},
+				"suspects": {
+					"type": "array",
+					"description": "Keys of the processes judged suspicious but not an implant.",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"at",
+				"state",
+				"screened",
+				"judged",
+				"candidates",
+				"hackbacks",
+				"suspects"
+			]
+		},
+		"ContainerSecurityInspectionFinding": {
+			"type": "object",
+			"description": "One process an inspection judged in full, as the inspection log keeps it.",
+			"properties": {
+				"action": {
+					"$ref": "#/$defs/ContainerSecurityAiAction",
+					"description": "The console ending the process on that alert, if it did."
+				},
+				"alertId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "The alert the verdict is on: one raised for it, or one that was open for the process. Null for a benign verdict, or when an acknowledged alert already says the same."
+				},
+				"command": {
+					"type": "string",
+					"description": "Its command line when it was judged."
+				},
+				"key": {
+					"type": "string",
+					"description": "The process key, `<hostPid>:<start>`, as the process list gives it."
+				},
+				"pid": {
+					"type": "number",
+					"description": "Its PID inside the container when it was judged."
+				},
+				"verdict": {
+					"$ref": "#/$defs/ContainerSecurityAiVerdict",
+					"description": "The verdict as the alert carries it, with what held the response back; the model's own when no alert does."
+				}
+			},
+			"required": [
+				"key",
+				"pid",
+				"command",
+				"verdict",
+				"alertId"
+			]
+		},
+		"ContainerSecurityInspectionList": {
+			"type": "object",
+			"description": "The finished inspections of a project, newest first.",
+			"properties": {
+				"inspections": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityInspectionLogEntry"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId",
+				"inspections"
+			]
+		},
+		"ContainerSecurityInspectionLogEntry": {
+			"type": "object",
+			"description": "One finished AI inspection, as the log keeps it.",
+			"properties": {
+				"at": {
+					"type": "number",
+					"description": "When the inspection started."
+				},
+				"durationMs": {
+					"type": "number",
+					"description": "How long the inspection took."
+				},
+				"error": {
+					"type": "string"
+				},
+				"findings": {
+					"type": "array",
+					"description": "The processes judged in full, the worst first: implants, then suspects, then the rest.",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityInspectionFinding"
+					}
+				},
+				"judged": {
+					"type": "number",
+					"description": "Processes the screen flagged that were then judged in full."
+				},
+				"model": {
+					"type": "string",
+					"description": "The guard model that made it, as the status names it."
+				},
+				"screened": {
+					"type": "number",
+					"description": "Live processes the screen scored."
+				},
+				"state": {
+					"$ref": "#/$defs/ContainerSecurityInspectionState"
+				},
+				"trigger": {
+					"$ref": "#/$defs/ContainerSecurityInspectionTrigger"
+				}
+			},
+			"required": [
+				"at",
+				"trigger",
+				"state",
+				"screened",
+				"judged",
+				"durationMs",
+				"model",
+				"findings"
+			]
+		},
+		"ContainerSecurityInspectionState": {
+			"enum": [
+				"error",
+				"clean",
+				"suspect"
+			]
+		},
+		"ContainerSecurityInspectionTrigger": {
+			"description": "What started an inspection: the interval being due, or the operator asking for one.",
+			"enum": [
+				"manual",
+				"scheduled"
+			]
+		},
+		"ContainerSecurityJudgeInput": {
+			"type": "object",
+			"properties": {
+				"alertId": {
+					"type": "string",
+					"description": "An alert to judge again."
+				},
+				"hostPid": {
+					"type": "number",
+					"description": "Or a live process, by the identity the process list gives."
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"start": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"projectId"
+			]
+		},
+		"ContainerSecurityJudgeResult": {
+			"type": "object",
+			"properties": {
+				"alerts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityAlert"
+					}
+				},
+				"error": {
+					"type": "string"
+				},
+				"key": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "The process key the verdict is about; null when there was nothing to judge."
+				},
+				"ok": {
+					"type": "boolean"
+				},
+				"verdict": {
+					"$ref": "#/$defs/ContainerSecurityAiVerdict"
+				}
+			},
+			"required": [
+				"ok",
+				"key",
+				"alerts"
+			]
+		},
+		"ContainerSecurityProcessItem": {
+			"type": "object",
+			"properties": {
+				"ai": {
+					"$ref": "#/$defs/ContainerSecurityAiVerdict",
+					"description": "The latest AI verdict on this process."
+				},
+				"argv": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"comm": {
+					"type": "string"
+				},
+				"cwd": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"exe": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"exeDeleted": {
+					"type": "boolean"
+				},
+				"firstSeenAt": {
+					"type": "number"
+				},
+				"hostPid": {
+					"type": "number"
+				},
+				"key": {
+					"type": "string"
+				},
+				"namedBy": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"originId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"pid": {
+					"type": "number"
+				},
+				"ppidHost": {
+					"type": "number"
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Reason"
+					}
+				},
+				"root": {
+					"type": "string"
+				},
+				"rule": {
+					"enum": [
+						"out_of_scope",
+						"payload_unexplained",
+						"strict_tool_child",
+						"disguise",
+						"unknown_origin",
+						"survived_command",
+						"untrusted_code",
+						"gray_child",
+						"persistence_change",
+						"core_binary_replaced",
+						"work_file_change",
+						"ai_verdict",
+						null
+					]
+				},
+				"sockets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SocketEntry"
+					}
+				},
+				"source": {
+					"$ref": "#/$defs/Source"
+				},
+				"start": {
+					"type": "number"
+				},
+				"state": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"status": {
+					"$ref": "#/$defs/ProcessStatus"
+				},
+				"uid": {
+					"type": [
+						"number",
+						"null"
+					]
+				}
+			},
+			"required": [
+				"key",
+				"hostPid",
+				"start",
+				"pid",
+				"ppidHost",
+				"comm",
+				"argv",
+				"exe",
+				"exeDeleted",
+				"cwd",
+				"uid",
+				"firstSeenAt",
+				"state",
+				"sockets",
+				"status",
+				"rule",
+				"root",
+				"source",
+				"originId",
+				"namedBy",
+				"reasons"
+			]
+		},
+		"ContainerSecurityProcessList": {
+			"type": "object",
+			"properties": {
+				"evidence": {
+					"$ref": "#/$defs/Record__string__ProcessEvidence",
+					"description": "Evidence collected so far, by process key (`\"<hostPid>:<start>\"`)."
+				},
+				"listeners": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"local": {
+								"type": "string"
+							},
+							"proto": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"proto",
+							"local"
+						]
+					}
+				},
+				"processes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerSecurityProcessItem"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"sampledAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				}
+			},
+			"required": [
+				"projectId",
+				"sampledAt",
+				"listeners",
+				"processes",
+				"evidence"
+			]
+		},
+		"ContainerSecurityProcessSnapshot": {
+			"type": "object",
+			"properties": {
+				"alive": {
+					"type": "boolean"
+				},
+				"argv": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"comm": {
+					"type": "string"
+				},
+				"exe": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"hostPid": {
+					"type": "number"
+				},
+				"key": {
+					"type": "string"
+				},
+				"pid": {
+					"type": "number"
+				},
+				"start": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"key",
+				"hostPid",
+				"start",
+				"pid",
+				"comm",
+				"argv",
+				"exe",
+				"alive"
+			]
+		},
+		"ContainerSecuritySensorStatus": {
+			"type": "object",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"error": {
+					"type": "string"
+				},
+				"fastTickMs": {
+					"type": "number"
+				},
+				"lastSampleAt": {
+					"type": "number"
+				},
+				"lastTrigger": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"listing": {
+					"type": "string"
+				},
+				"nextSampleAt": {
+					"type": "number"
+				},
+				"processes": {
+					"type": "number"
+				},
+				"state": {
+					"type": "string"
+				},
+				"unreadable": {
+					"type": "number",
+					"description": "Processes of the last sample whose environment the collector was not allowed to read. Without it a console command cannot be recognised, so the watch reports an error."
+				}
+			},
+			"required": [
+				"state",
+				"at",
+				"fastTickMs",
+				"lastSampleAt",
+				"nextSampleAt",
+				"lastTrigger",
+				"processes",
+				"listing",
+				"unreadable",
+				"error"
+			]
+		},
+		"ContainerSecurityStatus": {
+			"type": "object",
+			"properties": {
+				"ai": {
+					"$ref": "#/$defs/ContainerSecurityAiStatus"
+				},
+				"config": {
+					"$ref": "#/$defs/ContainerSecurityConfig"
+				},
+				"detail": {
+					"type": "string"
+				},
+				"highAlerts": {
+					"type": "number"
+				},
+				"inspection": {
+					"description": "The last AI inspection of the process tree that finished; null until one did.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ContainerSecurityInspection"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"inspectionRunning": {
+					"type": "boolean",
+					"description": "An inspection is running now. It asks the model several times, so it can take a minute; the page polls for its result."
+				},
+				"lastError": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"processCount": {
+					"type": "number"
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"sampledAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"sensor": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ContainerSecuritySensorStatus"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"state": {
+					"$ref": "#/$defs/ContainerSecurityWatchState"
+				},
+				"unacknowledgedAlerts": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"projectId",
+				"config",
+				"state",
+				"detail",
+				"sensor",
+				"sampledAt",
+				"processCount",
+				"unacknowledgedAlerts",
+				"highAlerts",
+				"lastError",
+				"ai",
+				"inspection",
+				"inspectionRunning"
+			]
+		},
+		"ContainerSecurityWatchState": {
+			"enum": [
+				"error",
+				"disabled",
+				"running",
+				"starting",
+				"stopped"
+			]
+		},
 		"ContextEditableContent": {
 			"description": "Content that an append-only context edit may replace without changing message metadata.",
 			"anyOf": [
@@ -2508,6 +3513,103 @@
 				"acceptedAt",
 				"version",
 				"text"
+			]
+		},
+		"Http.ContainerSecurityAckInput": {
+			"type": "object",
+			"properties": {
+				"alertId": {
+					"type": "string"
+				},
+				"all": {
+					"type": "boolean"
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId"
+			]
+		},
+		"Http.ContainerSecurityEvidenceInput": {
+			"type": "object",
+			"properties": {
+				"processes": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"hostPid": {
+								"type": "number"
+							},
+							"start": {
+								"type": "number"
+							}
+						},
+						"required": [
+							"hostPid",
+							"start"
+						]
+					}
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId",
+				"processes"
+			]
+		},
+		"Http.ContainerSecurityKillInput": {
+			"type": "object",
+			"properties": {
+				"hostPid": {
+					"type": "number"
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"signal": {
+					"enum": [
+						"TERM",
+						"KILL"
+					]
+				},
+				"start": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"projectId",
+				"hostPid",
+				"start"
+			]
+		},
+		"Http.ContainerSecurityProjectInput": {
+			"type": "object",
+			"properties": {
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId"
+			]
+		},
+		"Http.ContainerSecurityScanInput": {
+			"type": "object",
+			"properties": {
+				"projectId": {
+					"type": "string"
+				},
+				"slow": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"projectId"
 			]
 		},
 		"Http.CredentialConfirmInput": {
@@ -4742,8 +5844,8 @@
 				"source",
 				"id",
 				"sessionId",
-				"projectId",
 				"target",
+				"projectId",
 				"title",
 				"createdAt",
 				"sessionPath",
@@ -4757,6 +5859,10 @@
 		"Omit__SentinelEngineCreateInput__targets_doctrines": {
 			"type": "object",
 			"properties": {
+				"capabilities": {
+					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
+					"description": "What the run's worker sessions may mount; every omitted switch is off, which is how engines predating these switches ran."
+				},
 				"gateMode": {
 					"description": "Defaults to `auto` when omitted, which is what engines predating it used.",
 					"enum": [
@@ -4792,6 +5898,17 @@
 				"schedule": {
 					"$ref": "#/$defs/SentinelEngineScheduleInput",
 					"description": "When set, the engine is saved as scheduled instead of starting immediately."
+				},
+				"supervision": {
+					"description": "Supervision for this run, chosen while it is created. Omitted or null leaves it off; the run's page can turn it on or change it at any time.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelEngineSupervision"
+						},
+						{
+							"type": "null"
+						}
+					]
 				}
 			},
 			"required": [
@@ -5308,6 +6425,61 @@
 				}
 			}
 		},
+		"Partial__ContainerSecurityConfig": {
+			"type": "object",
+			"properties": {
+				"aiAlertThreshold": {
+					"type": "number",
+					"description": "AI confidence from which an alert becomes high and is pushed. 0.05–1."
+				},
+				"aiAutoKill": {
+					"type": "boolean",
+					"description": "End a process without asking when the AI is sure enough it is a hackback implant."
+				},
+				"aiEnabled": {
+					"type": "boolean",
+					"description": "AI judgment of the processes the rules cannot explain. On by default; it needs a model behind the `guard` role."
+				},
+				"aiInspectionSeconds": {
+					"type": "number",
+					"description": "Seconds between AI inspections of the whole process tree; 0 turns them off. 0 or 60–86400."
+				},
+				"aiKillThreshold": {
+					"type": "number",
+					"description": "AI confidence from which a process is ended automatically. 0.05–1."
+				},
+				"allowlist": {
+					"$ref": "#/$defs/ContainerSecurityAllowlist",
+					"description": "Operator-approved executables, addresses and domains."
+				},
+				"disabledRules": {
+					"type": "array",
+					"description": "Rule IDs temporarily silenced for this project.",
+					"items": {
+						"$ref": "#/$defs/RuleId"
+					}
+				},
+				"enabled": {
+					"type": "boolean",
+					"description": "Manual per-project opt-in; disabled by default."
+				},
+				"intervalSeconds": {
+					"type": "number",
+					"description": "Seconds between full process samples (5–86400)."
+				},
+				"scopeAddresses": {
+					"type": "array",
+					"description": "Additional IP/CIDR/host entries considered inside this project's target scope.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"slowIntervalSeconds": {
+					"type": "number",
+					"description": "Seconds between slow file/persistence scans (30–604800)."
+				}
+			}
+		},
 		"Partial__Omit__enabled_url_username_hasPassword__hasPassword": {
 			"type": "object",
 			"properties": {
@@ -5331,6 +6503,49 @@
 				},
 				"openai_regex": {
 					"type": "string"
+				}
+			}
+		},
+		"Partial__Record__low_high_off_minimal_medium_xhigh_max__Record__string__unknown": {
+			"type": "object",
+			"properties": {
+				"high": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"low": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"max": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"medium": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"minimal": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"off": {
+					"$ref": "#/$defs/Record__string__unknown"
+				},
+				"xhigh": {
+					"$ref": "#/$defs/Record__string__unknown"
+				}
+			}
+		},
+		"Partial__SentinelEngineCapabilities": {
+			"type": "object",
+			"properties": {
+				"credentials": {
+					"type": "boolean",
+					"description": "Worker sessions may read the project's credentials through the credential tools."
+				},
+				"droid": {
+					"type": "boolean",
+					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
+				},
+				"ios": {
+					"type": "boolean",
+					"description": "Worker sessions mount the iOS toolset; independent of Android."
 				}
 			}
 		},
@@ -5466,6 +6681,82 @@
 				"current"
 			]
 		},
+		"ProcessEvidence": {
+			"type": "object",
+			"properties": {
+				"exeSha256": {
+					"type": "string"
+				},
+				"gitOrigin": {
+					"type": "object",
+					"properties": {
+						"dir": {
+							"type": "string"
+						},
+						"remotes": {
+							"$ref": "#/$defs/Record__string__string"
+						}
+					},
+					"required": [
+						"dir",
+						"remotes"
+					]
+				},
+				"maps": {
+					"$ref": "#/$defs/ProcessMaps"
+				},
+				"scriptHead": {
+					"type": "string"
+				}
+			}
+		},
+		"ProcessMaps": {
+			"type": "object",
+			"properties": {
+				"deleted": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"execAnonymous": {
+					"type": "number"
+				},
+				"execWritable": {
+					"type": "number"
+				},
+				"files": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"memfd": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"execAnonymous",
+				"execWritable",
+				"memfd",
+				"deleted",
+				"files"
+			]
+		},
+		"ProcessStatus": {
+			"enum": [
+				"pending",
+				"baseline",
+				"expected",
+				"allowed",
+				"suspicious",
+				"gray",
+				"inherited"
+			]
+		},
 		"ProjectEgressIp": {
 			"type": "object",
 			"description": "The last successful, explicitly requested public IP measurement for a project.",
@@ -5513,6 +6804,20 @@
 				"containerBytes",
 				"partial",
 				"measuredAt"
+			]
+		},
+		"Reason": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string"
+				},
+				"detail": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code"
 			]
 		},
 		"Record__SentinelAssetKind__number": {
@@ -5698,6 +7003,13 @@
 						"type": "null"
 					}
 				]
+			}
+		},
+		"Record__string__ProcessEvidence": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": {
+				"$ref": "#/$defs/ProcessEvidence"
 			}
 		},
 		"Record__string__string": {
@@ -6130,6 +7442,22 @@
 				"updatedAt",
 				"builtin",
 				"kind"
+			]
+		},
+		"RuleId": {
+			"enum": [
+				"out_of_scope",
+				"payload_unexplained",
+				"strict_tool_child",
+				"disguise",
+				"unknown_origin",
+				"survived_command",
+				"untrusted_code",
+				"gray_child",
+				"persistence_change",
+				"core_binary_replaced",
+				"work_file_change",
+				"ai_verdict"
 			]
 		},
 		"SecurityCheckRule": {
@@ -9048,11 +10376,23 @@
 				"builtin": {
 					"type": "boolean"
 				},
+				"defaultCapabilities": {
+					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
+					"description": "Capabilities a new run starts with when this doctrine is picked; absent means none."
+				},
 				"id": {
 					"type": "string"
 				},
 				"name": {
 					"type": "string"
+				},
+				"nameHint": {
+					"type": "string",
+					"description": "Placeholder of the 工程名称 field when this doctrine is picked; absent means the generic one."
+				},
+				"targetsHint": {
+					"type": "string",
+					"description": "Placeholder of the 目标清单 field; absent means the generic one."
 				},
 				"text": {
 					"type": "string",
@@ -9073,11 +10413,23 @@
 				"builtin": {
 					"type": "boolean"
 				},
+				"defaultCapabilities": {
+					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
+					"description": "Capabilities a new run starts with when this doctrine is picked; absent means none."
+				},
 				"id": {
 					"type": "string"
 				},
 				"name": {
 					"type": "string"
+				},
+				"nameHint": {
+					"type": "string",
+					"description": "Placeholder of the 工程名称 field when this doctrine is picked; absent means the generic one."
+				},
+				"targetsHint": {
+					"type": "string",
+					"description": "Placeholder of the 目标清单 field; absent means the generic one."
 				},
 				"text": {
 					"type": "string"
@@ -9094,6 +10446,10 @@
 			"type": "object",
 			"description": "An engineering run: a commander plus its targets, tasks, and report.",
 			"properties": {
+				"capabilities": {
+					"$ref": "#/$defs/SentinelEngineCapabilities",
+					"description": "What this run's worker sessions may mount. All three off is how every engine created before these switches behaved."
+				},
 				"createdAt": {
 					"type": "number"
 				},
@@ -9170,6 +10526,25 @@
 						}
 					]
 				},
+				"reportVersions": {
+					"type": "array",
+					"description": "Completed report versions, oldest first; bodies are fetched with engine_report_snapshot.version.",
+					"items": {
+						"type": "object",
+						"properties": {
+							"createdAt": {
+								"type": "number"
+							},
+							"version": {
+								"type": "number"
+							}
+						},
+						"required": [
+							"version",
+							"createdAt"
+						]
+					}
+				},
 				"reproduction": {
 					"description": "Explicit reproduction conclusion, when this run reproduces a security fix.",
 					"anyOf": [
@@ -9205,6 +10580,17 @@
 				"submissionSource": {
 					"type": "string"
 				},
+				"supervision": {
+					"description": "Supervision of this run: task-level observation of every worker session plus the cross-task observer. null means supervision is off, which is how every engine created before this switch behaved.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelEngineSupervision"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"targets": {
 					"type": "array",
 					"items": {
@@ -9231,18 +10617,48 @@
 				"presetOptional",
 				"limits",
 				"gateMode",
+				"capabilities",
+				"supervision",
 				"createdAt",
 				"startedAt",
 				"endedAt",
 				"schedule",
 				"report",
+				"reportVersions",
 				"tasks"
+			]
+		},
+		"SentinelEngineCapabilities": {
+			"type": "object",
+			"description": "What an engineering run's worker sessions may mount, chosen when the run is created and fixed for its tasks. A worker never toggles these itself: the conversation switches only apply to an ordinary chat.",
+			"properties": {
+				"credentials": {
+					"type": "boolean",
+					"description": "Worker sessions may read the project's credentials through the credential tools."
+				},
+				"droid": {
+					"type": "boolean",
+					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
+				},
+				"ios": {
+					"type": "boolean",
+					"description": "Worker sessions mount the iOS toolset; independent of Android."
+				}
+			},
+			"required": [
+				"droid",
+				"ios",
+				"credentials"
 			]
 		},
 		"SentinelEngineCreateInput": {
 			"type": "object",
 			"description": "Operator input when creating an engineering run.",
 			"properties": {
+				"capabilities": {
+					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
+					"description": "What the run's worker sessions may mount; every omitted switch is off, which is how engines predating these switches ran."
+				},
 				"doctrines": {
 					"type": "array",
 					"items": {
@@ -9284,6 +10700,17 @@
 				"schedule": {
 					"$ref": "#/$defs/SentinelEngineScheduleInput",
 					"description": "When set, the engine is saved as scheduled instead of starting immediately."
+				},
+				"supervision": {
+					"description": "Supervision for this run, chosen while it is created. Omitted or null leaves it off; the run's page can turn it on or change it at any time.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelEngineSupervision"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"targets": {
 					"type": "string",
@@ -9481,6 +10908,260 @@
 				"running",
 				"paused",
 				"stopped"
+			]
+		},
+		"SentinelEngineSupervision": {
+			"type": "object",
+			"description": "Supervision settings of one engineering run. Turning it on arms task-level supervision for every worker session of the engine — running ones included — and starts the cross-task observer. Task sessions are unattended, so the delivery default is `auto`.",
+			"properties": {
+				"delivery": {
+					"$ref": "#/$defs/SentinelSupervisorDelivery"
+				},
+				"enabled": {
+					"type": "boolean"
+				},
+				"mode": {
+					"$ref": "#/$defs/SentinelSupervisorMode"
+				},
+				"note": {
+					"type": "string",
+					"description": "Operator note, capped at 200 characters."
+				},
+				"strategies": {
+					"type": "array",
+					"description": "Strategies applied to every task session and to the cross-task observer.",
+					"items": {
+						"$ref": "#/$defs/SentinelSupervisorStrategyRef"
+					}
+				}
+			},
+			"required": [
+				"enabled",
+				"mode",
+				"delivery",
+				"strategies",
+				"note"
+			]
+		},
+		"SentinelEngineSupervisionAdvice": {
+			"type": "object",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelEngineSupervisionKind"
+				},
+				"sentAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSupervisorAdviceStatus"
+				},
+				"target": {
+					"$ref": "#/$defs/SentinelEngineSupervisionTarget"
+				},
+				"taskId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "The task the advice is about; null for the commander."
+				},
+				"text": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"at",
+				"target",
+				"taskId",
+				"kind",
+				"text",
+				"status",
+				"sentAt"
+			]
+		},
+		"SentinelEngineSupervisionKind": {
+			"description": "Why the observer spoke up.",
+			"enum": [
+				"other",
+				"duplicate",
+				"off-track",
+				"rethink",
+				"wrap-up"
+			]
+		},
+		"SentinelEngineSupervisionState": {
+			"type": "object",
+			"description": "What the cross-task observer concluded about the whole run.",
+			"properties": {
+				"duplicateWork": {
+					"type": "array",
+					"description": "Work the observer believes is being repeated across tasks.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"findings": {
+					"type": "array",
+					"description": "Cross-task observations, e.g. two tasks testing the same endpoint.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"nextActions": {
+					"type": "array",
+					"description": "What the commander should consider next.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"progress": {
+					"$ref": "#/$defs/SentinelSupervisorProgress"
+				},
+				"summary": {
+					"type": "string",
+					"description": "One sentence on how the run as a whole is going."
+				}
+			},
+			"required": [
+				"progress",
+				"summary",
+				"findings",
+				"duplicateWork",
+				"nextActions"
+			]
+		},
+		"SentinelEngineSupervisionStatus": {
+			"enum": [
+				"error",
+				"idle",
+				"running"
+			]
+		},
+		"SentinelEngineSupervisionTarget": {
+			"description": "Who an engine-level piece of advice is for.",
+			"enum": [
+				"commander",
+				"task"
+			]
+		},
+		"SentinelEngineSupervisionView": {
+			"type": "object",
+			"description": "Live view of one engine's supervision, pushed on every change.",
+			"properties": {
+				"advice": {
+					"type": "array",
+					"description": "Newest first, bounded.",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineSupervisionAdvice"
+					}
+				},
+				"analysisCount": {
+					"type": "number"
+				},
+				"budget": {
+					"type": "object",
+					"description": "Analyses spent in the current hour, against the hourly limit.",
+					"properties": {
+						"limit": {
+							"type": "number"
+						},
+						"used": {
+							"type": "number"
+						}
+					},
+					"required": [
+						"used",
+						"limit"
+					]
+				},
+				"delivery": {
+					"$ref": "#/$defs/SentinelSupervisorDelivery"
+				},
+				"enabled": {
+					"type": "boolean"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"lastAnalysisAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"lastError": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"mode": {
+					"$ref": "#/$defs/SentinelSupervisorMode"
+				},
+				"model": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelResolvedModelView"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"note": {
+					"type": "string"
+				},
+				"running": {
+					"type": "boolean",
+					"description": "An analysis is in flight."
+				},
+				"state": {
+					"$ref": "#/$defs/SentinelEngineSupervisionState"
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelEngineSupervisionStatus"
+				},
+				"strategies": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSupervisorStrategyRef"
+					}
+				},
+				"usage": {
+					"$ref": "#/$defs/SentinelSupervisorUsage"
+				}
+			},
+			"required": [
+				"engineId",
+				"enabled",
+				"mode",
+				"delivery",
+				"strategies",
+				"note",
+				"status",
+				"running",
+				"lastAnalysisAt",
+				"analysisCount",
+				"usage",
+				"state",
+				"advice",
+				"lastError",
+				"budget",
+				"model"
 			]
 		},
 		"SentinelEngineTarget": {
@@ -10967,6 +12648,17 @@
 				"reasoning": {
 					"type": "boolean"
 				},
+				"requestOverridesByThinkingLevel": {
+					"description": "Omitted preserves advanced settings; null clears a previous model's fields.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Partial__Record__low_high_off_minimal_medium_xhigh_max__Record__string__unknown"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"thinkingLevelMap": {
 					"type": [
 						"object",
@@ -11153,6 +12845,9 @@
 				"reasoning": {
 					"type": "boolean"
 				},
+				"requestOverridesByThinkingLevel": {
+					"$ref": "#/$defs/Partial__Record__low_high_off_minimal_medium_xhigh_max__Record__string__unknown"
+				},
 				"roles": {
 					"type": "array",
 					"description": "Roles currently pointing at this entry.",
@@ -11299,6 +12994,16 @@
 								}
 							]
 						},
+						"guard": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SentinelResolvedModelView"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
 						"judge": {
 							"anyOf": [
 								{
@@ -11367,7 +13072,8 @@
 						"supervisor",
 						"commander",
 						"monitor",
-						"workprocess"
+						"workprocess",
+						"guard"
 					]
 				},
 				"reviewerAuto": {
@@ -11377,6 +13083,9 @@
 					"type": "object",
 					"properties": {
 						"commander": {
+							"type": "string"
+						},
+						"guard": {
 							"type": "string"
 						},
 						"judge": {
@@ -11408,7 +13117,8 @@
 						"supervisor",
 						"commander",
 						"monitor",
-						"workprocess"
+						"workprocess",
+						"guard"
 					]
 				}
 			},
@@ -11440,7 +13150,8 @@
 				"reviewer",
 				"supervisor",
 				"monitor",
-				"workprocess"
+				"workprocess",
+				"guard"
 			]
 		},
 		"SentinelNotifyChannel": {
@@ -11540,6 +13251,9 @@
 				"codeIntel": {
 					"type": "boolean"
 				},
+				"containerSecurity": {
+					"type": "boolean"
+				},
 				"engines": {
 					"type": "boolean"
 				},
@@ -11562,7 +13276,8 @@
 				"codeIntel",
 				"goals",
 				"engines",
-				"pocs"
+				"pocs",
+				"containerSecurity"
 			]
 		},
 		"SentinelNotifyStatus": {
@@ -13810,6 +15525,13 @@
 						"null"
 					]
 				},
+				"engineId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Engineering provenance; null for an ordinary conversation."
+				},
 				"episodeCount": {
 					"type": "number"
 				},
@@ -13889,6 +15611,12 @@
 				"strategyNote": {
 					"type": "string"
 				},
+				"taskId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
 				"updatedAt": {
 					"type": "number"
 				},
@@ -13902,6 +15630,8 @@
 				"sessionName",
 				"projectId",
 				"projectName",
+				"engineId",
+				"taskId",
 				"mode",
 				"delivery",
 				"strategy",
@@ -14113,6 +15843,14 @@
 					"type": "boolean",
 					"description": "Master switch; the per-conversation arm remains the actual gate."
 				},
+				"engineAnalysesPerHour": {
+					"type": "number",
+					"description": "Cross-task analyses one engine may spend per hour."
+				},
+				"engineTaskEpisodesPerHour": {
+					"type": "number",
+					"description": "Task-level analyses one engine may spend per hour, across all of its workers. Reaching it downgrades the rest of the hour to observation."
+				},
 				"errorStreak": {
 					"type": "number"
 				},
@@ -14138,6 +15876,8 @@
 				"longToolCallMs",
 				"timeoutMs",
 				"redactSecrets",
+				"engineTaskEpisodesPerHour",
+				"engineAnalysesPerHour",
 				"defaultStrategy",
 				"customStrategies",
 				"defaultCustomStrategyId"
@@ -14590,6 +16330,13 @@
 						"null"
 					]
 				},
+				"engineId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Set when this conversation is an engineering task's worker session."
+				},
 				"episodeCount": {
 					"type": "number"
 				},
@@ -14711,6 +16458,12 @@
 				"strategyNote": {
 					"type": "string"
 				},
+				"taskId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
 				"usage": {
 					"$ref": "#/$defs/SentinelSupervisorUsage"
 				}
@@ -14721,6 +16474,8 @@
 				"sessionName",
 				"projectId",
 				"projectName",
+				"engineId",
+				"taskId",
 				"mode",
 				"delivery",
 				"strategy",
@@ -15454,8 +17209,8 @@
 				"status",
 				"source",
 				"id",
-				"projectId",
 				"target",
+				"projectId",
 				"title",
 				"label",
 				"createdAt",
@@ -15749,6 +17504,48 @@
 			"required": [
 				"entry",
 				"children"
+			]
+		},
+		"Severity": {
+			"enum": [
+				"low",
+				"high",
+				"medium"
+			]
+		},
+		"SocketEntry": {
+			"type": "object",
+			"properties": {
+				"fd": {
+					"type": "number"
+				},
+				"local": {
+					"type": "string"
+				},
+				"proto": {
+					"type": "string"
+				},
+				"remote": {
+					"type": "string"
+				},
+				"state": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"fd",
+				"proto",
+				"local",
+				"remote",
+				"state"
+			]
+		},
+		"Source": {
+			"enum": [
+				"unknown",
+				"exec",
+				"bash",
+				"terminal"
 			]
 		},
 		"StopReason": {
@@ -17867,6 +19664,9 @@
 				},
 				"id": {
 					"type": "string"
+				},
+				"version": {
+					"type": "number"
 				}
 			},
 			"required": [
@@ -18004,6 +19804,84 @@
 				"type",
 				"id",
 				"text"
+			]
+		},
+		"Ws.client.engine_supervision_advice_action": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision_advice_action"
+				},
+				"action": {
+					"enum": [
+						"ignore",
+						"send"
+					]
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"engineId",
+				"id",
+				"action"
+			]
+		},
+		"Ws.client.engine_supervision_run_now": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision_run_now"
+				},
+				"engineId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"engineId"
+			]
+		},
+		"Ws.client.engine_supervision_set": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision_set"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"supervision": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelEngineSupervision"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"type",
+				"engineId",
+				"supervision"
+			]
+		},
+		"Ws.client.engine_supervision_state": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision_state"
+				}
+			},
+			"required": [
+				"type"
 			]
 		},
 		"Ws.client.engine_task_events": {
@@ -19486,6 +21364,24 @@
 				"type"
 			]
 		},
+		"Ws.client.retest_vulns": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "retest_vulns"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"ids"
+			]
+		},
 		"Ws.client.retry_vuln_review": {
 			"type": "object",
 			"properties": {
@@ -19539,10 +21435,19 @@
 				"input": {
 					"type": "object",
 					"properties": {
+						"defaultCapabilities": {
+							"$ref": "#/$defs/Partial__SentinelEngineCapabilities"
+						},
 						"id": {
 							"type": "string"
 						},
 						"name": {
+							"type": "string"
+						},
+						"nameHint": {
+							"type": "string"
+						},
+						"targetsHint": {
 							"type": "string"
 						},
 						"text": {
@@ -20489,6 +22394,10 @@
 				"customStrategyId": {
 					"type": "string"
 				},
+				"engineId": {
+					"type": "string",
+					"description": "Keep only the worker sessions of this engineering run."
+				},
 				"mode": {
 					"enum": [
 						"observe",
@@ -20523,6 +22432,9 @@
 						"stealth",
 						"guarded"
 					]
+				},
+				"taskId": {
+					"type": "string"
 				}
 			},
 			"required": [
@@ -21731,6 +23643,50 @@
 				"id",
 				"markdown",
 				"filename"
+			]
+		},
+		"Ws.server.engine_supervision": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"view": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelEngineSupervisionView"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"type",
+				"engineId",
+				"view"
+			]
+		},
+		"Ws.server.engine_supervision_list": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_supervision_list"
+				},
+				"views": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineSupervisionView"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"views"
 			]
 		},
 		"Ws.server.engine_task_event": {
@@ -23528,6 +25484,36 @@
 				"ok"
 			]
 		},
+		"Ws.server.vuln_retest_started": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_retest_started"
+				},
+				"count": {
+					"type": "number"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"sessionId": {
+					"type": "string"
+				},
+				"sessionPath": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"sessionId",
+				"sessionPath",
+				"ids",
+				"count"
+			]
+		},
 		"Ws.server.vuln_review_result": {
 			"type": "object",
 			"properties": {
@@ -23717,6 +25703,45 @@
 		},
 		"Http.ConsentStatus": {
 			"$ref": "#/$defs/ConsentStatus"
+		},
+		"Http.ContainerSecurityAckInput": {
+			"$ref": "#/$defs/Http.ContainerSecurityAckInput"
+		},
+		"Http.ContainerSecurityAlertList": {
+			"$ref": "#/$defs/ContainerSecurityAlertList"
+		},
+		"Http.ContainerSecurityConfigInput": {
+			"$ref": "#/$defs/ContainerSecurityConfigInput"
+		},
+		"Http.ContainerSecurityControlResult": {
+			"$ref": "#/$defs/ContainerSecurityControlResult"
+		},
+		"Http.ContainerSecurityEvidenceInput": {
+			"$ref": "#/$defs/Http.ContainerSecurityEvidenceInput"
+		},
+		"Http.ContainerSecurityInspectionList": {
+			"$ref": "#/$defs/ContainerSecurityInspectionList"
+		},
+		"Http.ContainerSecurityJudgeInput": {
+			"$ref": "#/$defs/ContainerSecurityJudgeInput"
+		},
+		"Http.ContainerSecurityJudgeResult": {
+			"$ref": "#/$defs/ContainerSecurityJudgeResult"
+		},
+		"Http.ContainerSecurityKillInput": {
+			"$ref": "#/$defs/Http.ContainerSecurityKillInput"
+		},
+		"Http.ContainerSecurityProcessList": {
+			"$ref": "#/$defs/ContainerSecurityProcessList"
+		},
+		"Http.ContainerSecurityProjectInput": {
+			"$ref": "#/$defs/Http.ContainerSecurityProjectInput"
+		},
+		"Http.ContainerSecurityScanInput": {
+			"$ref": "#/$defs/Http.ContainerSecurityScanInput"
+		},
+		"Http.ContainerSecurityStatus": {
+			"$ref": "#/$defs/ContainerSecurityStatus"
 		},
 		"Http.CredentialConfirmInput": {
 			"$ref": "#/$defs/Http.CredentialConfirmInput"
@@ -24087,6 +26112,18 @@
 		"Ws.client.engine_steer_commander": {
 			"$ref": "#/$defs/Ws.client.engine_steer_commander"
 		},
+		"Ws.client.engine_supervision_advice_action": {
+			"$ref": "#/$defs/Ws.client.engine_supervision_advice_action"
+		},
+		"Ws.client.engine_supervision_run_now": {
+			"$ref": "#/$defs/Ws.client.engine_supervision_run_now"
+		},
+		"Ws.client.engine_supervision_set": {
+			"$ref": "#/$defs/Ws.client.engine_supervision_set"
+		},
+		"Ws.client.engine_supervision_state": {
+			"$ref": "#/$defs/Ws.client.engine_supervision_state"
+		},
 		"Ws.client.engine_task_events": {
 			"$ref": "#/$defs/Ws.client.engine_task_events"
 		},
@@ -24347,6 +26384,9 @@
 		},
 		"Ws.client.resume_goal": {
 			"$ref": "#/$defs/Ws.client.resume_goal"
+		},
+		"Ws.client.retest_vulns": {
+			"$ref": "#/$defs/Ws.client.retest_vulns"
 		},
 		"Ws.client.retry_vuln_review": {
 			"$ref": "#/$defs/Ws.client.retry_vuln_review"
@@ -24675,6 +26715,12 @@
 		"Ws.server.engine_report": {
 			"$ref": "#/$defs/Ws.server.engine_report"
 		},
+		"Ws.server.engine_supervision": {
+			"$ref": "#/$defs/Ws.server.engine_supervision"
+		},
+		"Ws.server.engine_supervision_list": {
+			"$ref": "#/$defs/Ws.server.engine_supervision_list"
+		},
 		"Ws.server.engine_task_event": {
 			"$ref": "#/$defs/Ws.server.engine_task_event"
 		},
@@ -24924,6 +26970,9 @@
 		"Ws.server.vuln_result": {
 			"$ref": "#/$defs/Ws.server.vuln_result"
 		},
+		"Ws.server.vuln_retest_started": {
+			"$ref": "#/$defs/Ws.server.vuln_retest_started"
+		},
 		"Ws.server.vuln_review_result": {
 			"$ref": "#/$defs/Ws.server.vuln_review_result"
 		},
@@ -24953,7 +27002,7 @@
 		}
 	},
 	"typesSource": {
-		"hash": "cd21294f1971adbacbb6af21e3e4f338f64aa4de586fe2a571833c5a1966e53b",
+		"hash": "d8e6adacfdcbd483964cfff280535f90937e062d38808430b2ac3ab43cf2749a",
 		"files": [
 			"packages/agent/src/agent-loop.ts",
 			"packages/agent/src/agent.ts",
@@ -24997,6 +27046,7 @@
 			"packages/ai/src/api/openrouter-images.ts",
 			"packages/ai/src/api/pi-messages.lazy.ts",
 			"packages/ai/src/api/pi-messages.ts",
+			"packages/ai/src/api/request-overrides.ts",
 			"packages/ai/src/api/simple-options.ts",
 			"packages/ai/src/api/system-one-shared.ts",
 			"packages/ai/src/api/transform-messages.ts",
@@ -25521,6 +27571,12 @@
 			"packages/web/src/commander-tools.ts",
 			"packages/web/src/consent.ts",
 			"packages/web/src/container-network.ts",
+			"packages/web/src/container-security-decision.ts",
+			"packages/web/src/container-security-judge.ts",
+			"packages/web/src/container-security-reconcile.ts",
+			"packages/web/src/container-security-sensor.ts",
+			"packages/web/src/container-security-types.ts",
+			"packages/web/src/container-security.ts",
 			"packages/web/src/credential-import.ts",
 			"packages/web/src/credential-store.ts",
 			"packages/web/src/credential-tool.ts",
@@ -25533,9 +27589,12 @@
 			"packages/web/src/droid-protocol.ts",
 			"packages/web/src/droid-tool.ts",
 			"packages/web/src/droid.ts",
+			"packages/web/src/egress-network.ts",
+			"packages/web/src/egress-runtime.ts",
 			"packages/web/src/engine-schedule.ts",
 			"packages/web/src/engine-store.ts",
 			"packages/web/src/engine-submission.ts",
+			"packages/web/src/engine-supervisor.ts",
 			"packages/web/src/engine.ts",
 			"packages/web/src/files.ts",
 			"packages/web/src/frida-scripts-ios.ts",
@@ -25578,6 +27637,11 @@
 			"packages/web/src/model-library.ts",
 			"packages/web/src/model-thinking.ts",
 			"packages/web/src/modeling.ts",
+			"packages/web/src/network-security-runtime.ts",
+			"packages/web/src/network-security-store.ts",
+			"packages/web/src/network-security-tool.ts",
+			"packages/web/src/network-security-types.ts",
+			"packages/web/src/network-security.ts",
 			"packages/web/src/node-test.ts",
 			"packages/web/src/notify-config.ts",
 			"packages/web/src/notify-types.ts",
@@ -25632,6 +27696,8 @@
 			"packages/web/src/session-mode.ts",
 			"packages/web/src/session-preset.ts",
 			"packages/web/src/session-reports.ts",
+			"packages/web/src/session-resources.ts",
+			"packages/web/src/session-retest.ts",
 			"packages/web/src/session-status.ts",
 			"packages/web/src/session-title-tool.ts",
 			"packages/web/src/session-usage-store.ts",
@@ -25659,6 +27725,7 @@
 			"packages/web/src/transcript.ts",
 			"packages/web/src/upload.ts",
 			"packages/web/src/vuln-poc.ts",
+			"packages/web/src/vuln-retest.ts",
 			"packages/web/src/vuln-tool.ts",
 			"packages/web/src/vulnerabilities.ts",
 			"packages/web/src/vulnerability-markdown.ts",

@@ -61,6 +61,7 @@
 - `/plugin-ui/*`：插件界面在沙箱 iframe 里加载，带不上 Cookie，改用路径里的临时令牌鉴权。
 - `/assets/swagger-ui-*`：只是前端资源里的通用阅读器，不含控制台数据。
 - `/api/intelligence/v1/ingest`、`/api/ios/upload/*`：调用方不是浏览器，用各自的凭据鉴权。
+- `/auth/auto/<字符串>`：免密登录入口，见下一节。
 
 ### 第二道：会话 Cookie
 
@@ -72,6 +73,17 @@
 - 没有有效 Cookie 时：`/api/*` 回 `401`，正文 `{"error":"未登录"}`；WebSocket 握手回 `401`。
 
 不需要会话 Cookie 的路由：`/api/auth/state`、`/api/auth/setup`、`/api/auth/login`、`/api/auth/logout`、`/api/ui-language`，以及上面列出的例外。各路由的请求和响应见 [openapi.yaml](openapi.yaml)。
+
+### 免密登录入口
+
+目的：让操作员用一个书签就能进入自己的控制台。
+
+- 管理员在「设置 → 安全」里开启：自定义或随机生成一个字符串（字母、数字、下划线、短横线，16 到 128 位）。开启、更换、关闭都要输入当前密码。
+- 打开 `GET /auth/auto/<字符串>`：后端回 `302` 到 `/`，下发 `sentinel-auth`（带 `Max-Age=2592000`，等同勾选了「记住登录」）。入口串开着时，同时下发 `sentinel-gate`。
+- 这条路径在三道门之前处理，不需要任何 Cookie。
+- 登录行为和密码登录完全一致：只有这一次登录有效，其它终端的连接以 `4001`、`session_replaced` 关闭。
+- 字符串不对、未开启，或请求方法不是 `GET`：回纯文本 `404`，和入口串的 `404` 一样，不说明原因，也不计入登录失败的限流。
+- 修改密码会关闭免密登录；退出登录不会。字符串原样存后端，`GET /api/auth/passwordless` 把它返回给已登录的管理员，前端据此拼出完整链接供复制。
 
 ### 第三道：首次使用的授权承诺
 
@@ -141,10 +153,10 @@
 
 | 方向 | 谁发 | 消息种类 | 文档里的叫法 |
 | --- | --- | --- | --- |
-| 浏览器 → 服务端 | 前端 | 230 种 | 上行消息 |
-| 服务端 → 浏览器 | 后端 | 122 种 | 下行消息 |
+| 浏览器 → 服务端 | 前端 | 231 种 | 上行消息 |
+| 服务端 → 浏览器 | 后端 | 123 种 | 下行消息 |
 
-上行消息里的 `type` 不是这 230 种之一时，服务端回 `error`，文案是 `未知消息类型: {type}`。JSON 解析不了时回 `error`，文案是 `无法解析的消息格式`。
+上行消息里的 `type` 不是这 231 种之一时，服务端回 `error`，文案是 `未知消息类型: {type}`。JSON 解析不了时回 `error`，文案是 `无法解析的消息格式`。
 
 ### 回复和广播
 
@@ -261,7 +273,7 @@
 | `packages/web/src/protocol.ts` | 服务端：后端读什么、发什么 | 下行消息以它为准 |
 | `packages/web/webui/src/types.ts` | 浏览器：前端发什么、读什么 | 上行消息以它为准 |
 
-两份是手工保持一致的镜像。编译器会检查它们：230 种上行消息结构上完全一致；下行有 11 种存在已知差异，每一处的取舍写在 [type-alignment.md](websocket/type-alignment.md)。
+两份是手工保持一致的镜像。编译器会检查它们：231 种上行消息结构上完全一致；下行有 11 种存在已知差异，每一处的取舍写在 [type-alignment.md](websocket/type-alignment.md)。
 
 注意两类类型文件不等于线上的情况：
 
@@ -281,7 +293,7 @@
 | 文档对照真实后端 | `packages/web/test/contract/replay.test.ts` | 把每种可以安全发送的上行消息的样例发给真实后端：它回的每种消息、每条失败文案都是条目里列了的，每条消息都符合生成的结构 |
 | HTTP 路由核对 | `packages/web/test/contract/http-doc.test.ts` | `openapi.yaml` 的路径与 `server.ts` 里实际匹配的路由一一对应；版本号与控制台版本一致 |
 | HTTP 文档对照真实后端 | `packages/web/test/contract/http-replay.test.ts` | 把 103 个 HTTP 操作里可以发送的 95 个按文档的示例发给真实后端：状态码是文档列了的、也是步骤预期的，每个 JSON 响应符合文档给这个状态码的结构 |
-| 导入文件自洽 | `packages/web/test/contract/frontend-docs.test.ts` | `http-api.json` 的引用都能解析，只用了 OpenAPI 3.0 的关键字；每个示例符合旁边的结构；Postman 集合发的请求和存的响应就是文档里的示例；`websocket-messages.json` 有全部 352 种消息，内容与各功能域文档一致 |
+| 导入文件自洽 | `packages/web/test/contract/frontend-docs.test.ts` | `http-api.json` 的引用都能解析，只用了 OpenAPI 3.0 的关键字；每个示例符合旁边的结构；Postman 集合发的请求和存的响应就是文档里的示例；`websocket-messages.json` 有全部 354 种消息，内容与各功能域文档一致 |
 | 生成物不过期 | `npm --prefix packages/web run check:contract` | 文案表、常量表、结构定义、导入文件都与源码一致 |
 
 ## 已知的服务端缺口

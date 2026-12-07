@@ -3,12 +3,11 @@
  *
  * Visual language follows the console: light page cards with ws-panel headers,
  * data-table rows for the engine list and the task board, tag badges for
- * statuses, and dark blocks only for terminal output. Layout per the approved
- * parallel workspace: compact tasks on the left, commander conversation on the
- * right, and secondary configuration in drawers. Task details open in a modal.
+ * statuses, and dark blocks only for terminal output. Commander and tasks use separate full-width tabs,
+ * with secondary configuration in drawers. Task details open in a modal.
  */
 
-import { FileTextOutlined, PlusOutlined, ReadOutlined, SettingOutlined } from "@ant-design/icons";
+import { DownOutlined, FileTextOutlined, PlusOutlined, ReadOutlined, SettingOutlined } from "@ant-design/icons";
 import { ProTable } from "@ant-design/pro-components";
 import type { ProColumns } from "@ant-design/pro-components";
 import {
@@ -21,6 +20,7 @@ import {
 	Collapse,
 	Descriptions,
 	Drawer,
+	Dropdown,
 	Empty,
 	Form,
 	Input,
@@ -33,11 +33,14 @@ import {
 	Segmented,
 	Space,
 	Steps,
+	Switch,
 	Table,
+	Tabs,
 	Tag,
 	Typography,
 } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { UploadFile } from "antd";
 import type { CredentialView } from "../../../src/credential-types.ts";
 import type { SecurityCheckRuleSummary } from "../../../src/security-check-types.ts";
@@ -46,27 +49,34 @@ import { type ReportTemplateChoice, ReportTemplatePicker, reportKindLabel, repor
 import { EngineTabs, SecurityCheckRules } from "./SecurityChecksPage.tsx";
 import { SecurityCheckCredentials } from "./SecurityCheckCredentials.tsx";
 import { engineTargetText } from "../engine-targets.ts";
+import { initialSupervisionStrategies, supervisionLaunchSettings } from "../engine-supervision.ts";
 import { getLanguage, t } from "../i18n.ts";
 import type { UploadedFile } from "../uploads.ts";
 import { Page } from "../ui/Page.tsx";
 import { EngineTargetFiles } from "./EngineTargetFiles.tsx";
+import { EngineSupervisionFields, type EngineSupervisionDraft } from "./EngineSupervisionFields.tsx";
 import { CommanderFeed } from "./EngineCommander.tsx";
 import { MarkdownText } from "./MessageView.tsx";
 import { TaskExecution } from "./TaskExecution.tsx";
 import type {
 	SentinelDoctrineView,
 	SentinelEngine,
+	SentinelEngineCapabilities,
 	SentinelEngineGateMode,
 	SentinelEngineLimits,
 	SentinelEngineSchedule,
 	SentinelEngineScheduleAction,
 	SentinelEngineScheduleInput,
+	SentinelEngineSupervision,
+	SentinelEngineSupervisionView,
 	SentinelEngineTask,
 	SentinelEngineTaskStatus,
 	SentinelPresetView,
 	SentinelProjectInfo,
 	SentinelSubagentEvent,
+	SentinelSupervisorStrategyRef,
 } from "../types.ts";
+import { EngineSupervisionPanel } from "./EngineSupervisionPanel.tsx";
 import "./doctrine-manager.css";
 import "./engine-workspace.css";
 
@@ -295,6 +305,27 @@ function formatRemaining(at: number, now: number): string {
 		: t("{hours} 小时后", { hours });
 }
 
+/** What the doctrine editor sends; the hints and defaults are optional. */
+interface DoctrineInput {
+	name: string;
+	text: string;
+	/** Placeholder of the 工程名称 field when this doctrine is picked. */
+	nameHint?: string;
+	/** Placeholder of the 目标清单 field. */
+	targetsHint?: string;
+	/** Capabilities a new run starts with when this doctrine is picked. */
+	defaultCapabilities?: Partial<SentinelEngineCapabilities>;
+}
+
+/** What a new run starts with when this doctrine is picked; a doctrine without defaults starts with nothing. */
+function doctrineCapabilities(doctrine: SentinelDoctrineView | undefined): SentinelEngineCapabilities {
+	return {
+		droid: doctrine?.defaultCapabilities?.droid === true,
+		ios: doctrine?.defaultCapabilities?.ios === true,
+		credentials: doctrine?.defaultCapabilities?.credentials === true,
+	};
+}
+
 export interface EnginePageProps {
 	initialBoardId?: string | null;
 	engines: SentinelEngine[];
@@ -310,9 +341,15 @@ export interface EnginePageProps {
 	onOpenCommanderEvents: (engineId: string) => void;
 	hasProject: boolean;
 	project: SentinelProjectInfo | null;
-	onSaveDoctrine(input: { name: string; text: string }): Promise<string | null>;
+	onSaveDoctrine(input: DoctrineInput): Promise<string | null>;
 	/** Whether a judge endpoint resolves, so the create form can offer AI 裁判. */
 	judgeAvailable: boolean;
+	/** Engineering supervision, by engine id; the server pushes the whole map. */
+	supervisionViews: Record<string, SentinelEngineSupervisionView>;
+	/** The global default strategies a new supervision starts from. */
+	supervisorDefaultStrategies: SentinelSupervisorStrategyRef[];
+	/** Whether supervision is allowed at all; turned off in Settings → Models. */
+	supervisorAvailable: boolean;
 }
 
 type View = "list" | "board" | "create" | "doctrines" | "rules";
@@ -323,8 +360,10 @@ export function EnginePage(props: EnginePageProps) {
 	const [securityCheck, setSecurityCheck] = useState(false);
 	const [boardId, setBoardId] = useState<string | null>(props.initialBoardId ?? null);
 	const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+	const [workspaceTab, setWorkspaceTab] = useState("commander");
 	const [report, setReport] = useState<{ markdown: string; filename: string } | null>(null);
 	const [editingSchedule, setEditingSchedule] = useState(false);
+	const [supervisionOpen, setSupervisionOpen] = useState(false);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState(20);
 	const checksList = listTab === "checks";
@@ -345,6 +384,7 @@ export function EnginePage(props: EnginePageProps) {
 
 	const openBoard = (id: string) => {
 		setBoardId(id);
+		setWorkspaceTab("commander");
 		setView("board");
 	};
 
@@ -374,6 +414,8 @@ export function EnginePage(props: EnginePageProps) {
 					hasProject={props.hasProject}
 					project={props.project}
 					judgeAvailable={props.judgeAvailable}
+					supervisorDefaultStrategies={props.supervisorDefaultStrategies}
+					supervisorAvailable={props.supervisorAvailable}
 					securityCheck={securityCheck}
 					onSecurityCreated={openBoard}
 					onCancel={() => setView("list")}
@@ -432,24 +474,26 @@ export function EnginePage(props: EnginePageProps) {
 						<Button size="small" onClick={() => send({ type: "engine_report_snapshot", id: board.id })}>
 							{t("进度快照")}
 						</Button>
-						{board.report ? (
-							<Button
-								size="small"
-								onClick={() =>
-									setReport({
-										markdown: board.report ?? "",
-										filename: t("{name}-总报告.md", { name: board.name }),
-									})
-								}
-							>
-								{t("查看总报告")}
+						{board.report ? <Space.Compact size="small">
+							<Button onClick={() => setReport({ markdown: board.report ?? "", filename: `${board.name}-总报告-v${board.reportVersions.at(-1)?.version ?? 1}.md` })}>
+								{t("查看总报告")}{board.reportVersions.length > 0 ? ` · v${board.reportVersions.at(-1)?.version}` : ""}
 							</Button>
-						) : null}
+							<Dropdown menu={{ items: [...board.reportVersions].reverse().map((item) => ({ key: String(item.version), label: `${getLanguage() === "en" ? "Download" : "下载"} v${item.version} · ${new Date(item.createdAt).toLocaleString("zh-CN", { hour12: false })}` })), onClick: ({ key }) => send({ type: "engine_report_snapshot", id: board.id, version: Number(key) }) }}>
+								<Button icon={<DownOutlined />} aria-label={getLanguage() === "en" ? "Report versions" : "历史报告版本"} />
+							</Dropdown>
+						</Space.Compact> : null}
 						{scheduled ? (
 							<Button size="small" onClick={() => setEditingSchedule(true)}>
 								{t("修改计划")}
 							</Button>
 						) : null}
+						<Button
+							size="small"
+							type={props.supervisionViews[board.id] ? "primary" : "default"}
+							onClick={() => setSupervisionOpen(true)}
+						>
+							{t("工程监督")}
+						</Button>
 						{scheduled ? (
 							<Popconfirm
 								title={t("取消计划")}
@@ -541,24 +585,16 @@ export function EnginePage(props: EnginePageProps) {
 						judgeAvailable={props.judgeAvailable}
 						onSend={send}
 					/>
-					<div className="engine-workspace__columns">
-						<TaskBoard
-							engine={board}
-							onOpenTask={(taskId) => {
-								setOpenTaskId(taskId);
-								props.onOpenTaskEvents(taskId);
-							}}
-							onAbortTask={(taskId) => send({ type: "engine_abort_task", taskId })}
-						/>
-						<CommanderFeed
-							key={board.id}
-							engineId={board.id}
-							status={board.status}
-							project={props.project?.id === board.projectId ? props.project : null}
-							events={props.commanderEvents[board.id] ?? []}
-							onSend={send}
-						/>
-					</div>
+					<Tabs className="engine-workspace__pages" activeKey={workspaceTab} onChange={setWorkspaceTab}
+						items={[
+							{ key: "commander", label: t("指挥官"), forceRender: true, children: <CommanderFeed
+								key={board.id} engineId={board.id} status={board.status} active={workspaceTab === "commander"}
+								project={props.project?.id === board.projectId ? props.project : null}
+								events={props.commanderEvents[board.id] ?? []} onSend={send} /> },
+							{ key: "tasks", label: `${t("任务")} (${board.tasks.length})`, forceRender: true, children: <TaskBoard
+								engine={board} onOpenTask={(taskId) => { setOpenTaskId(taskId); props.onOpenTaskEvents(taskId); }}
+								onAbortTask={(taskId) => send({ type: "engine_abort_task", taskId })} /> },
+						]} />
 				</div>
 				{openTaskId ? (
 					<TaskModal
@@ -582,25 +618,24 @@ export function EnginePage(props: EnginePageProps) {
 						}}
 					/>
 				) : null}
-				<Modal
-					open={report !== null}
-					title={report?.filename}
-					width={880}
-					onCancel={() => setReport(null)}
-					footer={
-						<Space size={8}>
-							<Button onClick={() => void navigator.clipboard.writeText(report?.markdown ?? "")}>
-								{t("复制")}
-							</Button>
-							<Button type="primary" onClick={() => setReport(null)}>
-								{t("关闭")}
-							</Button>
-						</Space>
-					}
+				<Drawer
+					title={t("工程监督")}
+					size={480}
+					open={supervisionOpen}
+					onClose={() => setSupervisionOpen(false)}
+					styles={{ wrapper: { maxWidth: "100vw" } }}
 				>
-					<div className="engine-report-preview">
-						<MarkdownText text={report?.markdown ?? ""} />
-					</div>
+					<EngineSupervisionPanel
+						engineId={board.id}
+						view={props.supervisionViews[board.id] ?? null}
+						defaultStrategies={props.supervisorDefaultStrategies}
+						tasks={board.tasks}
+						onSend={send}
+					/>
+				</Drawer>
+
+				<Modal open={report !== null} title={report?.filename} width={880} onCancel={() => setReport(null)} footer={<Space size={8}><Button onClick={() => void navigator.clipboard.writeText(report?.markdown ?? "")}>{t("复制")}</Button><Button type="primary" onClick={() => setReport(null)}>{t("关闭")}</Button></Space>}>
+					<div className="engine-report-preview"><MarkdownText text={report?.markdown ?? ""} /></div>
 				</Modal>
 			</Page>
 		);
@@ -1217,10 +1252,13 @@ function ScheduleFields({
 	draft,
 	onChange,
 	timezone,
+	showTimezone = true,
 }: {
 	draft: ScheduleDraft;
 	onChange: (next: ScheduleDraft) => void;
 	timezone: string;
+	/** False where the caller already states the timezone, so the field is not repeated. */
+	showTimezone?: boolean;
 }) {
 	const set = <K extends keyof ScheduleDraft>(key: K, value: ScheduleDraft[K]): void =>
 		onChange({ ...draft, [key]: value });
@@ -1228,8 +1266,8 @@ function ScheduleFields({
 	return (
 		<Form layout="vertical" requiredMark={false} className="enginehub-scheduleform">
 			<Row gutter={12}>
-				<Col xs={24} md={12}>
-					<Form.Item label={t("开始时间")}>
+				<Col xs={24} md={showTimezone ? 12 : 24}>
+					<Form.Item label={t("开始时间")} className="enginehub-scheduleform__start">
 						<Input
 							type="datetime-local"
 							value={draft.startAt}
@@ -1238,11 +1276,13 @@ function ScheduleFields({
 						/>
 					</Form.Item>
 				</Col>
-				<Col xs={24} md={12}>
-					<Form.Item label={t("时区")}>
-						<Text type="secondary">{t("{timezone}（浏览器时区）", { timezone })}</Text>
-					</Form.Item>
-				</Col>
+				{showTimezone ? (
+					<Col xs={24} md={12}>
+						<Form.Item label={t("时区")}>
+							<Text type="secondary">{t("{timezone}（浏览器时区）", { timezone })}</Text>
+						</Form.Item>
+					</Col>
+				) : null}
 			</Row>
 			<Checkbox checked={draft.repeatDaily} onChange={(event) => set("repeatDaily", event.target.checked)}>
 				{t("工程完成后每天循环新建一轮")}
@@ -1299,6 +1339,39 @@ function ScheduleFields({
 	);
 }
 
+/** One titled block of the settings step: two per row and equal height, or the whole row when `wide`. */
+function SettingsGroup({
+	title,
+	note,
+	wide = false,
+	children,
+}: {
+	title: string;
+	note?: string;
+	wide?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<section className={wide ? "enginewiz-group enginewiz-group--wide" : "enginewiz-group"}>
+			<header className="enginewiz-group__head">
+				<Text strong>{title}</Text>
+				{note ? <Text type="secondary">{note}</Text> : null}
+			</header>
+			{children}
+		</section>
+	);
+}
+
+/** A labelled number input of the limits grid. */
+function LimitField({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<div className="enginewiz-field">
+			<Text type="secondary">{label}</Text>
+			{children}
+		</div>
+	);
+}
+
 function ScheduleModal({
 	schedule,
 	onClose,
@@ -1350,6 +1423,10 @@ function CreateEngineForm(props: {
 	project: SentinelProjectInfo | null;
 	/** Whether a judge endpoint resolves; `ai` is only offered when it does. */
 	judgeAvailable: boolean;
+	/** The global default strategies a new supervision starts from. */
+	supervisorDefaultStrategies: SentinelSupervisorStrategyRef[];
+	/** Whether supervision is allowed at all; turned off in Settings → Models. */
+	supervisorAvailable: boolean;
 	onCancel(): void;
 	onSubmit(input: {
 		recordWorkLinks: boolean;
@@ -1362,7 +1439,11 @@ function CreateEngineForm(props: {
 		presetOptional: boolean;
 		limits: SentinelEngineLimits;
 		gateMode: SentinelEngineGateMode;
+		/** What this run's worker sessions may mount. */
+		capabilities: SentinelEngineCapabilities;
 		schedule?: SentinelEngineScheduleInput;
+		/** Supervision chosen while creating the run; null leaves it off. */
+		supervision?: SentinelEngineSupervision | null;
 	}): void;
 	}) {
 	type WizardStep = 1 | 2 | 3 | 4;
@@ -1382,6 +1463,8 @@ function CreateEngineForm(props: {
 	const [files, setFiles] = useState<UploadFile<UploadedFile>[]>([]);
 	const [selectedDoctrineId, setSelectedDoctrineId] = useState<string | null>(props.securityCheck ? "security-check" : props.doctrines.some((doctrine) => doctrine.id === "attack-defense-web") ? "attack-defense-web" : null);
 	const selectedDoctrine = props.doctrines.find((doctrine) => doctrine.id === selectedDoctrineId);
+	/** What the run's workers may mount; the picked doctrine decides the starting point. */
+	const [capabilities, setCapabilities] = useState<SentinelEngineCapabilities>(() => doctrineCapabilities(props.doctrines.find((doctrine) => doctrine.id === (props.securityCheck ? "security-check" : props.doctrines.some((item) => item.id === "attack-defense-web") ? "attack-defense-web" : null))));
 	/** Preset whitelist; empty means "no restriction" and is the default. */
 	const [selectedPresets, setSelectedPresets] = useState<string[]>([]);
 	const [presetsOpen, setPresetsOpen] = useState(false);
@@ -1391,6 +1474,13 @@ function CreateEngineForm(props: {
 	/** The kind of report the run writes and the template it follows. Nothing is chosen by default. */
 	const [reportChoice, setReportChoice] = useState<ReportTemplateChoice | undefined>();
 	const [recordWorkLinks, setRecordWorkLinks] = useState(false);
+	/** Supervision for the new run; off until the operator turns it on here. */
+	const [supervision, setSupervision] = useState<EngineSupervisionDraft>(() => ({
+		enabled: false,
+		mode: "auto",
+		strategies: initialSupervisionStrategies(props.supervisorDefaultStrategies),
+		note: "",
+	}));
 	const [concurrency, setConcurrency] = useState(3);
 	const [roundLimit, setRoundLimit] = useState(5);
 	const [maxRetries, setMaxRetries] = useState(1);
@@ -1503,7 +1593,18 @@ function CreateEngineForm(props: {
 				timeLimitMin: timeLimitMin.trim() ? Number.parseInt(timeLimitMin, 10) : null,
 			},
 			gateMode,
+			// A security check mounts its own credential scope through its submission;
+			// it is not created from these switches.
+			capabilities: props.securityCheck ? { droid: false, ios: false, credentials: false } : capabilities,
 			schedule: parsed.schedule,
+			supervision: supervision.enabled
+				? {
+						enabled: true,
+						...supervisionLaunchSettings(supervision.mode),
+						strategies: supervision.strategies,
+						note: supervision.note.trim(),
+					}
+				: null,
 		};
 		if (!props.securityCheck) { props.onSubmit(input); return; }
 		const body = { projectId: props.project?.id, input, requirements,
@@ -1599,7 +1700,11 @@ function CreateEngineForm(props: {
 									/>
 								) : (
 									<Radio.Group value={selectedDoctrineId} onChange={(event) => {
-										setSelectedDoctrineId(event.target.value as string);
+										const id = event.target.value as string;
+										setSelectedDoctrineId(id);
+										// Each doctrine brings its own starting point; the operator
+										// adjusts the switches after picking it.
+										setCapabilities(doctrineCapabilities(props.doctrines.find((doctrine) => doctrine.id === id)));
 										setFormError(null);
 									}} style={{ width: "100%" }} aria-label={t("指挥思路")}>
 									<Space orientation="vertical" size={8} className="enginewiz-list">
@@ -1627,6 +1732,40 @@ function CreateEngineForm(props: {
 									</Radio.Group>
 								)}
 
+								<div className="enginewiz-capabilities">
+									<div className="enginewiz-capabilities__head">
+										<Text strong>{t("工具能力")}</Text>
+										<Text type="secondary">
+											{getLanguage() === "en"
+												? "Every worker session of this run mounts what is switched on here. Picking another doctrine restores that doctrine's own defaults."
+												: "本工程每个执行 Agent 的会话都会挂载这里打开的能力；换一条指挥思路会恢复成它自己的默认选择。"}
+										</Text>
+									</div>
+									<Space size={24} wrap className="enginewiz-capabilities__switches">
+										<Space size={8}>
+											<Switch
+												checked={capabilities.droid}
+												onChange={(checked) => setCapabilities((previous) => ({ ...previous, droid: checked }))}
+											/>
+											<Text>{t("安卓")}</Text>
+										</Space>
+										<Space size={8}>
+											<Switch
+												checked={capabilities.ios}
+												onChange={(checked) => setCapabilities((previous) => ({ ...previous, ios: checked }))}
+											/>
+											<Text>{t("iOS")}</Text>
+										</Space>
+										<Space size={8}>
+											<Switch
+												checked={capabilities.credentials}
+												onChange={(checked) => setCapabilities((previous) => ({ ...previous, credentials: checked }))}
+											/>
+											<Text>{t("凭据中心")}</Text>
+										</Space>
+									</Space>
+								</div>
+
 								{agentSettings}
 							</>
 						) : null}
@@ -1641,7 +1780,7 @@ function CreateEngineForm(props: {
 											setName(event.target.value);
 											setFormError(null);
 										}}
-										placeholder={t("如：内网一批 Web 目标")}
+										placeholder={selectedDoctrine?.nameHint ?? t("如：内网一批 Web 目标")}
 									/>
 								</Form.Item>
 								<Form.Item
@@ -1656,9 +1795,10 @@ function CreateEngineForm(props: {
 											setFormError(null);
 										}}
 										autoSize={{ minRows: 8, maxRows: 18 }}
-										placeholder={t(
-											"10.0.0.1 这台是 Web 服务器\n10.0.0.2\nhttp://target.example.com 只测登录功能",
-										)}
+										placeholder={
+											selectedDoctrine?.targetsHint ??
+											t("10.0.0.1 这台是 Web 服务器\n10.0.0.2\nhttp://target.example.com 只测登录功能")
+										}
 									/>
 									<EngineTargetFiles project={props.project} files={files} onChange={setFiles} />
 								</Form.Item>
@@ -1673,118 +1813,116 @@ function CreateEngineForm(props: {
 						{step === settingsStep ? (
 							<>
 								{props.securityCheck && agentSettings}
-								<Form layout="vertical"><Form.Item extra={getLanguage() === "en" ? "Trace commander decisions, task execution and subagents. Uses additional work-links model calls; pause recording from Work links." : "记录指挥决策、任务执行和子 Agent 分支。会额外调用工作链路模型，可在工作链路页面暂停。"}>
-									<Checkbox checked={recordWorkLinks} disabled={submitting} onChange={(event) => setRecordWorkLinks(event.target.checked)}>{getLanguage() === "en" ? "Record work links" : "记录工作链路"}</Checkbox>
-								</Form.Item></Form>
-								{props.project ? <Form layout="vertical"><Form.Item label={getLanguage() === "en" ? "Final report" : "工程总报告"} required extra={getLanguage() === "en" ? "Pick the kind of report, then a template of that kind. The final report follows it; change it before the engine starts or while it is paused." : "先选报告类型，再选该类型的模板。总报告按它撰写；工程未启动或已暂停时可以更换。"}><ReportTemplatePicker value={reportChoice} onChange={(next) => { setReportChoice(next); setFormError(null); }} disabled={submitting} /></Form.Item></Form> : null}
-								<Space size={8} className="enginewiz-section">
-									<Text strong>{t("启动方式")}</Text>
-									<Text type="secondary">{t("时区 {timezone}", { timezone: browserTimezone() })}</Text>
-								</Space>
-								<Segmented
-									value={startMode}
-									onChange={(value) => {
-										setStartMode(value as "now" | "scheduled");
-										setFormError(null);
-									}}
-									options={[
-										{ value: "now", label: t("立即启动") },
-										{ value: "scheduled", label: t("定时启动") },
-									]}
-								/>
-								{startMode === "scheduled" ? (
-									<div className="enginewiz-schedule">
-										<ScheduleFields
-											draft={scheduleDraft}
-											onChange={(nextDraft) => {
-												setScheduleDraft(nextDraft);
+								<div className="enginewiz-grid">
+									{props.project ? (
+										<SettingsGroup
+											title={getLanguage() === "en" ? "Final report" : "工程总报告"}
+											note={getLanguage() === "en" ? "Required" : "必填"}
+										>
+											<ReportTemplatePicker value={reportChoice} onChange={(next) => { setReportChoice(next); setFormError(null); }} disabled={submitting} />
+											<Text type="secondary" className="enginewiz-hint">
+												{getLanguage() === "en" ? "Pick the kind of report, then a template of that kind. The final report follows it; change it before the engine starts or while it is paused." : "先选报告类型，再选该类型的模板。总报告按它撰写；工程未启动或已暂停时可以更换。"}
+											</Text>
+										</SettingsGroup>
+									) : null}
+									<SettingsGroup title={t("启动方式")} note={t("时区 {timezone}", { timezone: browserTimezone() })}>
+										<Segmented
+											block
+											value={startMode}
+											onChange={(value) => {
+												setStartMode(value as "now" | "scheduled");
 												setFormError(null);
 											}}
-											timezone={browserTimezone()}
+											options={[
+												{ value: "now", label: t("立即启动") },
+												{ value: "scheduled", label: t("定时启动") },
+											]}
 										/>
+										{startMode === "scheduled" ? (
+											<div className="enginewiz-schedule">
+												<ScheduleFields
+													draft={scheduleDraft}
+													onChange={(nextDraft) => {
+														setScheduleDraft(nextDraft);
+														setFormError(null);
+													}}
+													timezone={browserTimezone()}
+													showTimezone={false}
+												/>
+											</div>
+										) : (
+											<Text type="secondary" className="enginewiz-hint">{t("保存后立即检查 Docker 环境并启动指挥官。")}</Text>
+										)}
+									</SettingsGroup>
+
+									<SettingsGroup title={t("执行上限")} note={getLanguage() === "en" ? "Where the run stops counting" : "跑到哪里算够"}>
+										<div className="enginewiz-limits">
+											<div className="enginewiz-limits__row">
+												<LimitField label={t("最大并发任务")}>
+													<InputNumber min={1} style={{ width: "100%" }} value={concurrency} onChange={(value) => setConcurrency(value ?? 1)} />
+												</LimitField>
+												<LimitField label={t("单任务最大轮数")}>
+													<InputNumber min={1} style={{ width: "100%" }} value={roundLimit} onChange={(value) => setRoundLimit(value ?? 1)} />
+												</LimitField>
+												<LimitField label={t("每目标重试次数")}>
+													<InputNumber min={0} style={{ width: "100%" }} value={maxRetries} onChange={(value) => setMaxRetries(value ?? 0)} />
+												</LimitField>
+											</div>
+											<div className="enginewiz-limits__row">
+												<LimitField label={t("总 token 上限（可选）")}>
+													<InputNumber min={0} style={{ width: "100%" }} value={tokenLimit.trim() === "" ? null : Number(tokenLimit)} onChange={(value) => setTokenLimit(value === null || value === undefined ? "" : String(value))} placeholder={t("不限制")} />
+												</LimitField>
+												<LimitField label={t("总时间上限 / 分钟（可选）")}>
+													<InputNumber min={0} style={{ width: "100%" }} value={timeLimitMin.trim() === "" ? null : Number(timeLimitMin)} onChange={(value) => setTimeLimitMin(value === null || value === undefined ? "" : String(value))} placeholder={t("不限制")} />
+												</LimitField>
+											</div>
+										</div>
+									</SettingsGroup>
+
+									<SettingsGroup title={t("命令守门")} note={getLanguage() === "en" ? "Whether a worker's command is judged first" : "worker 的命令要不要先过一遍"}>
+										<Radio.Group className="enginewiz-options" value={gateMode} onChange={(event) => setGateMode(event.target.value as SentinelEngineGateMode)}>
+											<Radio value="auto" className={gateMode === "auto" ? "enginewiz-card is-on" : "enginewiz-card"}>
+												<Text strong>{t("自动执行")}</Text>
+												<Text type="secondary" className="enginewiz-card__text">
+													{t("worker 的命令直接执行，不做拦截（最快）。")}
+												</Text>
+											</Radio>
+											<Radio
+												value="ai"
+												disabled={!props.judgeAvailable}
+												className={gateMode === "ai" ? "enginewiz-card is-on" : "enginewiz-card"}
+											>
+												<Text strong>{t("AI 裁判")}</Text>
+												<Text type="secondary" className="enginewiz-card__text">
+													{props.judgeAvailable
+														? t("每条命令先由守门模型判定，拦截时把理由回给 worker。")
+														: t("未配置守门模型：请先到 设置 → 模型 配置守门模型。")}
+												</Text>
+											</Radio>
+										</Radio.Group>
+									</SettingsGroup>
+
+									<SettingsGroup title={t("工程监督")} note={getLanguage() === "en" ? "Who watches the tasks and when it speaks up" : "谁在盯任务、什么时候给建议"} wide>
+										<EngineSupervisionFields
+											value={supervision}
+											available={props.supervisorAvailable}
+											disabled={submitting}
+											onChange={setSupervision}
+										/>
+									</SettingsGroup>
+
+									<div className="enginewiz-group enginewiz-group--wide enginewiz-group--flat">
+										<div className="enginewiz-inline">
+											<Switch checked={recordWorkLinks} disabled={submitting} onChange={setRecordWorkLinks} />
+											<div className="enginewiz-inline__text">
+												<Text strong>{getLanguage() === "en" ? "Record work links" : "记录工作链路"}</Text>
+												<Text type="secondary" className="enginewiz-hint">
+													{getLanguage() === "en" ? "Trace commander decisions, task execution and subagents. Uses additional work-links model calls; pause recording from Work links." : "记录指挥决策、任务执行和子 Agent 分支。会额外调用工作链路模型，可在工作链路页面暂停。"}
+												</Text>
+											</div>
+										</div>
 									</div>
-								) : (
-									<Text type="secondary">{t("保存后立即检查 Docker 环境并启动指挥官。")}</Text>
-								)}
-
-								<Text strong className="enginewiz-section">
-									{t("执行上限")}
-								</Text>
-								<Row gutter={[12, 12]}>
-									<Col xs={12} md={8}>
-										<Text type="secondary">{t("最大并发任务")}</Text>
-										<InputNumber
-											min={1}
-											style={{ width: "100%" }}
-											value={concurrency}
-											onChange={(value) => setConcurrency(value ?? 1)}
-										/>
-									</Col>
-									<Col xs={12} md={8}>
-										<Text type="secondary">{t("单任务最大轮数")}</Text>
-										<InputNumber
-											min={1}
-											style={{ width: "100%" }}
-											value={roundLimit}
-											onChange={(value) => setRoundLimit(value ?? 1)}
-										/>
-									</Col>
-									<Col xs={12} md={8}>
-										<Text type="secondary">{t("每目标重试次数")}</Text>
-										<InputNumber
-											min={0}
-											style={{ width: "100%" }}
-											value={maxRetries}
-											onChange={(value) => setMaxRetries(value ?? 0)}
-										/>
-									</Col>
-									<Col xs={12} md={8}>
-										<Text type="secondary">{t("总 token 上限（可选）")}</Text>
-										<InputNumber
-											min={0}
-											style={{ width: "100%" }}
-											value={tokenLimit.trim() === "" ? null : Number(tokenLimit)}
-											onChange={(value) => setTokenLimit(value === null || value === undefined ? "" : String(value))}
-											placeholder={t("不限制")}
-										/>
-									</Col>
-									<Col xs={12} md={8}>
-										<Text type="secondary">{t("总时间上限 / 分钟（可选）")}</Text>
-										<InputNumber
-											min={0}
-											style={{ width: "100%" }}
-											value={timeLimitMin.trim() === "" ? null : Number(timeLimitMin)}
-											onChange={(value) => setTimeLimitMin(value === null || value === undefined ? "" : String(value))}
-											placeholder={t("不限制")}
-										/>
-									</Col>
-								</Row>
-
-								<Text strong className="enginewiz-section">
-									{t("命令守门")}
-								</Text>
-								<Radio.Group value={gateMode} onChange={(event) => setGateMode(event.target.value as SentinelEngineGateMode)}>
-									<Space orientation="vertical" size={8} className="enginewiz-list">
-										<Radio value="auto" className={gateMode === "auto" ? "enginewiz-card is-on" : "enginewiz-card"}>
-											<Text strong>{t("自动执行")}</Text>
-											<Text type="secondary" className="enginewiz-card__text">
-												{t("worker 的命令直接执行，不做拦截（最快）。")}
-											</Text>
-										</Radio>
-										<Radio
-											value="ai"
-											disabled={!props.judgeAvailable}
-											className={gateMode === "ai" ? "enginewiz-card is-on" : "enginewiz-card"}
-										>
-											<Text strong>{t("AI 裁判")}</Text>
-											<Text type="secondary" className="enginewiz-card__text">
-												{props.judgeAvailable
-													? t("每条命令先由守门模型判定，拦截时把理由回给 worker。")
-													: t("未配置守门模型：请先到 设置 → 模型 配置守门模型。")}
-											</Text>
-										</Radio>
-									</Space>
-								</Radio.Group>
+								</div>
 
 								<Card size="small" className="enginewiz-review" title={t("确认")}>
 									{props.securityCheck && <Typography.Paragraph>项目：{props.project?.name} · 规则 {securityRules.length} 条 · 凭据目标 {credentialTargets.length} 条。工程可按需访问当前项目全部凭据。<br />{[targets, ...credentialTargets.map((r) => `${r.host} (${r.type})`)].filter(Boolean).join("；") || requirements}</Typography.Paragraph>}
@@ -1811,6 +1949,24 @@ function CreateEngineForm(props: {
 													: t("立即")}
 											</Text>
 										</Text>
+										<Text type="secondary">
+											{t("工程监督")}{" "}
+											<Text strong>{supervision.enabled ? t("已开启") : t("未开启")}</Text>
+										</Text>
+										{!props.securityCheck && (
+											<Text type="secondary">
+												{t("工具能力")}{" "}
+												<Text strong>
+													{[
+														capabilities.droid ? t("安卓") : null,
+														capabilities.ios ? t("iOS") : null,
+														capabilities.credentials ? t("凭据中心") : null,
+													]
+														.filter(Boolean)
+														.join(" · ") || t("未开启")}
+												</Text>
+											</Text>
+										)}
 									</Space>
 								</Card>
 								<Text type="secondary">
@@ -1926,11 +2082,14 @@ function CreateEngineForm(props: {
 function DoctrineManager(props: {
 	doctrines: SentinelDoctrineView[];
 	onClose(): void;
-	onSave(input: { name: string; text: string }): Promise<string | null>;
+	onSave(input: DoctrineInput): Promise<string | null>;
 	onDelete(id: string): void;
 }) {
 	const [name, setName] = useState("");
 	const [text, setText] = useState("");
+	const [nameHint, setNameHint] = useState("");
+	const [targetsHint, setTargetsHint] = useState("");
+	const [defaultCapabilities, setDefaultCapabilities] = useState<SentinelEngineCapabilities>({ droid: false, ios: false, credentials: false });
 	const [creating, setCreating] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -1942,7 +2101,13 @@ function DoctrineManager(props: {
 		setSaving(true);
 		setError(null);
 		try {
-			const message = await props.onSave({ name: name.trim(), text: text.trim() });
+			const message = await props.onSave({
+				name: name.trim(),
+				text: text.trim(),
+				...(nameHint.trim() ? { nameHint: nameHint.trim() } : {}),
+				...(targetsHint.trim() ? { targetsHint: targetsHint.trim() } : {}),
+				defaultCapabilities,
+			});
 			if (message) {
 				setError(message);
 				return;
@@ -1950,6 +2115,9 @@ function DoctrineManager(props: {
 			setCreating(false);
 			setName("");
 			setText("");
+			setNameHint("");
+			setTargetsHint("");
+			setDefaultCapabilities({ droid: false, ios: false, credentials: false });
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 		} finally {
@@ -2036,6 +2204,43 @@ function DoctrineManager(props: {
 						</Form.Item>
 						<Form.Item label={t("思路内容（纯文本，注入指挥官系统指令）")} required>
 							<Input.TextArea autoSize={{ minRows: 10, maxRows: 18 }} value={text} onChange={(event) => setText(event.target.value)} />
+						</Form.Item>
+						<Form.Item
+							label={getLanguage() === "en" ? "Name hint (optional)" : "工程名称提示（可选）"}
+							extra={getLanguage() === "en" ? "Placeholder of the name field when this doctrine is picked." : "选中这条思路时，「工程名称」输入框里显示的提示字。"}
+						>
+							<Input value={nameHint} onChange={(event) => setNameHint(event.target.value)} />
+						</Form.Item>
+						<Form.Item
+							label={getLanguage() === "en" ? "Target list hint (optional)" : "目标清单提示（可选）"}
+							extra={getLanguage() === "en" ? "Placeholder of the target list; one example target per line." : "选中这条思路时，「目标清单」输入框里显示的示例，每行一个目标。"}
+						>
+							<Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} value={targetsHint} onChange={(event) => setTargetsHint(event.target.value)} />
+						</Form.Item>
+						<Form.Item
+							label={getLanguage() === "en" ? "Default capabilities (optional)" : "默认工具能力（可选）"}
+							extra={getLanguage() === "en" ? "What a new run starts with when this doctrine is picked; the operator can still change it." : "选中这条思路时，新工程默认打开的能力；操作员仍可改。"}
+						>
+							<Space size={16} wrap>
+								<Checkbox
+									checked={defaultCapabilities.droid}
+									onChange={(event) => setDefaultCapabilities((previous) => ({ ...previous, droid: event.target.checked }))}
+								>
+									{t("安卓")}
+								</Checkbox>
+								<Checkbox
+									checked={defaultCapabilities.ios}
+									onChange={(event) => setDefaultCapabilities((previous) => ({ ...previous, ios: event.target.checked }))}
+								>
+									{t("iOS")}
+								</Checkbox>
+								<Checkbox
+									checked={defaultCapabilities.credentials}
+									onChange={(event) => setDefaultCapabilities((previous) => ({ ...previous, credentials: event.target.checked }))}
+								>
+									{t("凭据中心")}
+								</Checkbox>
+							</Space>
 						</Form.Item>
 					</Form>
 			</Modal>

@@ -1,10 +1,10 @@
 {
 	"info": {
-		"_postman_id": "9df59316-9d34-49d4-a7c9-ba2b81387c77",
+		"_postman_id": "db4b0813-9685-41bf-a890-30f2ff0def77",
 		"name": "全链哨兵 Web 控制台 HTTP 接口",
-		"description": "版本 2.3.7。由 scripts/generate-contract-api.mjs 生成。\n\n先看「0. 先做这三步」。环境变量 `baseUrl`、`gateToken`、`username`、`password`、`wsHost` 在同名的环境文件里。\n每个请求的 Examples 里存着每种状态码的响应样例。\n\nWebSocket 消息在最后一个分组，结构见 websocket-messages.json。",
+		"description": "版本 2.3.8。由 scripts/generate-contract-api.mjs 生成。\n\n先看「0. 先做这三步」。环境变量 `baseUrl`、`gateToken`、`username`、`password`、`wsHost` 在同名的环境文件里。\n每个请求的 Examples 里存着每种状态码的响应样例。\n\nWebSocket 消息在最后一个分组，结构见 websocket-messages.json。",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-		"version": "2.3.7"
+		"version": "2.3.8"
 	},
 	"variable": [
 		{
@@ -1750,6 +1750,358 @@
 							"body": "{\n  \"error\": \"服务端内部错误。\"\n}"
 						}
 					]
+				},
+				{
+					"name": "免密登录入口  GET /auth/auto/{token}",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/auth/auto/:token",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"auth",
+								"auto",
+								":token"
+							],
+							"variable": [
+								{
+									"key": "token",
+									"value": "a-custom-entry-string-0123456789"
+								}
+							]
+						},
+						"description": "打开即登录，并跳转到控制台首页。不需要入口 Cookie 和会话 Cookie：这条路径在三道门之前处理，\n所以在开了入口串的控制台上，一个书签就够。成功时同时下发会话 Cookie，入口串开着的话还下发入口 Cookie。\n免密登录需要在「设置 → 安全」里由管理员开启（`/api/auth/passwordless`），字符串由管理员自定义或随机生成。\n登录行为与密码登录一致：之前所有终端的会话失效，它们的 WebSocket 连接以关闭码 `4001`、原因 `session_replaced` 关闭。\n只有 `GET` 会登录。字符串不对、免密登录未开启、还没有管理员账号，或者请求方法不是 `GET`，\n一律回纯文本 `404`，与入口串的 `404` 完全相同，不泄露这个入口是否存在或是否开启。\n鉴权：不需要 Cookie，也不需要登录。"
+					},
+					"response": []
+				},
+				{
+					"name": "免密登录的当前设置  GET /api/auth/passwordless",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/passwordless",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"passwordless"
+							]
+						},
+						"description": "返回免密字符串和它对应的路径，供「设置 → 安全」展示和复制完整链接。字符串原样返回，不脱敏：\n调用方已经登录，并且改这个设置本身就要密码。免密登录关闭时 `token` 和 `path` 是 `null`。\n接受授权承诺之前就能访问，和修改密码一样。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 当前的免密登录设置。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\",\n  \"path\": \"/auth/auto/a-custom-entry-string-0123456789\",\n  \"updatedAt\": \"2026-12-03T03:30:00.000Z\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						}
+					]
+				},
+				{
+					"name": "开启、更换或关闭免密登录  POST /api/auth/passwordless",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"current\": \"change-me-please\",\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/passwordless",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"passwordless"
+							]
+						},
+						"description": "`enabled` 为 `true` 时保存 `token` 作为免密字符串并开启；为 `false` 时关闭并清空字符串。\n两种情况都要带当前密码，因为结果是一种跳过密码的办法。\n开启或更换后，旧的字符串立刻失效。修改管理员密码会自动关闭免密登录；退出登录不影响它。\n这条请求本身不改变会话：当前终端保持登录，其它终端也不受影响。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 已保存。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"current\": \"change-me-please\",\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\",\n  \"path\": \"/auth/auto/a-custom-entry-string-0123456789\",\n  \"updatedAt\": \"2026-12-03T03:30:00.000Z\"\n}"
+						},
+						{
+							"name": "400 请求体不是 JSON、enabled 不是布尔值、当前密码不正确，或字符串不合格",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"current\": \"change-me-please\",\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "Bad Request",
+							"code": 400,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"请求体不是 JSON、enabled 不是布尔值、当前密码不正确，或字符串不合格（只能是字母、数字、下划线、连字符，长度 16 到 128 个字符）。\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"current\": \"change-me-please\",\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "500 服务端内部错误。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"current\": \"change-me-please\",\n  \"enabled\": true,\n  \"token\": \"a-custom-entry-string-0123456789\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/auth/passwordless",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"auth",
+										"passwordless"
+									]
+								}
+							},
+							"status": "Internal Server Error",
+							"code": 500,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务端内部错误。\"\n}"
+						}
+					]
 				}
 			]
 		},
@@ -2786,6 +3138,455 @@
 			"name": "项目",
 			"item": [
 				{
+					"name": "读取当前项目的出网限制及实际状态或 Agent 申请  GET /api/projects/network-security",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/projects/network-security?projectId=project-1&changesOnly=1",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"projects",
+								"network-security"
+							],
+							"query": [
+								{
+									"key": "projectId",
+									"value": "project-1",
+									"disabled": false
+								},
+								{
+									"key": "changesOnly",
+									"value": "1",
+									"disabled": true
+								}
+							]
+						},
+						"description": "鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 项目配置及实际状态；changesOnly=1 时仅返回申请。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security?projectId=project-1&changesOnly=1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										},
+										{
+											"key": "changesOnly",
+											"value": "1",
+											"disabled": true
+										}
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"projectId\": \"project-1\",\n  \"config\": {\n    \"enabled\": false,\n    \"allow\": []\n  },\n  \"state\": \"disabled\",\n  \"detail\": \"未开启内网连接限制\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security?projectId=project-1&changesOnly=1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										},
+										{
+											"key": "changesOnly",
+											"value": "1",
+											"disabled": true
+										}
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security?projectId=project-1&changesOnly=1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										},
+										{
+											"key": "changesOnly",
+											"value": "1",
+											"disabled": true
+										}
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security?projectId=project-1&changesOnly=1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										},
+										{
+											"key": "changesOnly",
+											"value": "1",
+											"disabled": true
+										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "保存出网限制或审批 Agent 白名单申请  POST /api/projects/network-security",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"allow\": [\n    {\n      \"cidr\": \"192.168.1.10/32\",\n      \"protocol\": \"tcp\",\n      \"ports\": \"8080\"\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/projects/network-security",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"projects",
+								"network-security"
+							]
+						},
+						"description": "默认关闭。private 保留禁止内网连接；allowlist 默认拒绝，支持域名、通配符、IP/CIDR、协议端口和内网组，元数据须明确 IP 规则。域名按受控 DNS 解析结果及 TTL 放行，可能放行共享 IP。Agent 新增选择自动或人工审批；approve/reject 仅处理当前项目申请。模式切换须显式重建，失败返回 blocked，不自动删除可写层。保存后广播 projects。三平台使用 Linux containers。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 配置已保存；需要迁移或规则失败时 state 为 blocked，不能当作保护已",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"allow\": [\n    {\n      \"cidr\": \"192.168.1.10/32\",\n      \"protocol\": \"tcp\",\n      \"ports\": \"8080\"\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"projectId\": \"project-1\",\n  \"config\": {\n    \"enabled\": true,\n    \"allow\": []\n  },\n  \"state\": \"blocked\",\n  \"detail\": \"现有容器需在项目页重建\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"allow\": [\n    {\n      \"cidr\": \"192.168.1.10/32\",\n      \"protocol\": \"tcp\",\n      \"ports\": \"8080\"\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"allow\": [\n    {\n      \"cidr\": \"192.168.1.10/32\",\n      \"protocol\": \"tcp\",\n      \"ports\": \"8080\"\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"allow\": [\n    {\n      \"cidr\": \"192.168.1.10/32\",\n      \"protocol\": \"tcp\",\n      \"ports\": \"8080\"\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/projects/network-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects",
+										"network-security"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
 					"name": "项目改名  POST /api/projects/rename",
 					"request": {
 						"method": "POST",
@@ -3530,6 +4331,2383 @@
 											"value": "project-1",
 											"disabled": false
 										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "容器安全",
+			"item": [
+				{
+					"name": "读取当前项目的容器安全监控配置及运行状态  GET /api/container-security",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security?projectId=project-1",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security"
+							],
+							"query": [
+								{
+									"key": "projectId",
+									"value": "project-1",
+									"disabled": false
+								}
+							]
+						},
+						"description": "按项目手动开启，默认关闭。开启后控制台为该项目启动一个旁路采集容器（共享宿主机 PID 命名空间、无网络、仅 `SYS_PTRACE`、`DAC_READ_SEARCH` 与 `CAP_KILL`，不受 Docker 默认 AppArmor 配置约束），周期采样工作容器的进程与关键文件，并与控制台自己执行过的命令对账。读取时顺带处理尚未对账的新样本。`state` 为 `disabled`（未开启）、`stopped`（工作容器未运行）、`starting`（采集器已启动、尚无样本）、`running`、`error`（启动失败、采集容器未运行、采集器报错，或读不到进程的环境变量，此时 `sensor.unreadable` 大于 0）；`detail` 说明原因。告警按项目保存，最多 500 条。`ai` 是 AI 判定的状态：`configured`（模型库的「容器守护」角色后有没有模型）、`model`（该模型的名称）、`enabled`（本项目是否启用）、`pending`（等待判定的告警数）、`lastError`（上次失败的原因）、`pausedUntil`（失败后暂停到何时）。判定模型就是「容器守护」角色指向的模型，所有项目共用，在「设置 → 模型」里分配，不在这里配置；`inspection` 是最近一次结束的 AI 巡检的结果，没巡检过为 `null`，`inspectionRunning` 为 `true` 表示巡检正在进行。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 监控配置、采集器状态和未确认告警数量。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ai\": {\n    \"configured\": true,\n    \"enabled\": true,\n    \"lastError\": \"示例lastError\",\n    \"model\": \"示例model\",\n    \"pausedUntil\": 1795507200000,\n    \"pending\": 1\n  },\n  \"config\": {\n    \"aiAlertThreshold\": 20,\n    \"aiAutoKill\": true,\n    \"aiEnabled\": true,\n    \"aiInspectionSeconds\": 1,\n    \"aiKillThreshold\": 20,\n    \"allowlist\": {\n      \"addresses\": [\n        \"示例addresses\",\n        \"示例addresses\"\n      ],\n      \"domains\": [\n        \"示例domains\",\n        \"示例domains\"\n      ],\n      \"executables\": [\n        \"示例executables\",\n        \"示例executables\"\n      ]\n    },\n    \"disabledRules\": [\n      \"out_of_scope\",\n      \"out_of_scope\"\n    ],\n    \"enabled\": true,\n    \"intervalSeconds\": 1,\n    \"scopeAddresses\": [\n      \"示例scopeAddresses\",\n      \"示例scopeAddresses\"\n    ],\n    \"slowIntervalSeconds\": 1\n  },\n  \"detail\": \"示例文字\",\n  \"highAlerts\": 1,\n  \"inspection\": {\n    \"at\": 1795507200000,\n    \"candidates\": [\n      {\n        \"key\": \"示例键\",\n        \"score\": 1\n      },\n      {\n        \"key\": \"示例键\",\n        \"score\": 2\n      }\n    ],\n    \"hackbacks\": [\n      \"示例hackbacks\",\n      \"示例hackbacks\"\n    ],\n    \"judged\": 1,\n    \"screened\": 1,\n    \"state\": \"clean\",\n    \"suspects\": [\n      \"示例suspects\",\n      \"示例suspects\"\n    ]\n  },\n  \"inspectionRunning\": true,\n  \"lastError\": \"示例lastError\",\n  \"processCount\": 1,\n  \"projectId\": \"project-1\",\n  \"sampledAt\": 1795507200000,\n  \"sensor\": {\n    \"at\": 1795507200000,\n    \"error\": \"示例文字\",\n    \"fastTickMs\": 120,\n    \"lastSampleAt\": 1795507200000,\n    \"lastTrigger\": \"示例lastTrigger\",\n    \"listing\": \"示例listing\",\n    \"nextSampleAt\": 1795507200000,\n    \"processes\": 1,\n    \"state\": \"示例state\",\n    \"unreadable\": 1\n  },\n  \"state\": \"running\",\n  \"unacknowledgedAlerts\": 1\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "保存容器安全监控配置  POST /api/container-security",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"intervalSeconds\": 30,\n  \"scopeAddresses\": [\n    \"10.0.0.0/24\",\n    \"https://app.example.com\"\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security"
+							]
+						},
+						"description": "只需带上要改的字段，其余沿用当前配置。`intervalSeconds` 为进程采样间隔（5–86400 秒），`slowIntervalSeconds` 为文件检查间隔（30–604800 秒），`disabledRules` 为本项目关闭的规则，`allowlist` 为操作员确认过的可执行文件、地址和域名，`scopeAddresses` 为目标范围之外的额外允许地址（IP、CIDR 或主机名）。工程的 targets 自动计入目标范围。开启时立即启动采集容器；关闭时停止并删除它，已保存的告警保留。保存后返回与 GET 相同的状态。AI 判定按项目设置：`aiEnabled`（默认开）、`aiAutoKill`（置信度足够时自动结束进程，默认开）、`aiAlertThreshold`（AI 置信度达到多少升为高危并推送，0.05–1，默认 0.4）、`aiKillThreshold`（达到多少自动结束进程，0.05–1，默认 0.8，不能低于告警阈值）、`aiInspectionSeconds`（巡检间隔，0 为关闭，否则 60–86400 秒，默认 900）。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 配置已保存；采集器未能启动时 state 为 error，detail 说明原因",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"intervalSeconds\": 30,\n  \"scopeAddresses\": [\n    \"10.0.0.0/24\",\n    \"https://app.example.com\"\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ai\": {\n    \"configured\": true,\n    \"enabled\": true,\n    \"lastError\": \"示例lastError\",\n    \"model\": \"示例model\",\n    \"pausedUntil\": 1795507200000,\n    \"pending\": 1\n  },\n  \"config\": {\n    \"aiAlertThreshold\": 20,\n    \"aiAutoKill\": true,\n    \"aiEnabled\": true,\n    \"aiInspectionSeconds\": 1,\n    \"aiKillThreshold\": 20,\n    \"allowlist\": {\n      \"addresses\": [\n        \"示例addresses\",\n        \"示例addresses\"\n      ],\n      \"domains\": [\n        \"示例domains\",\n        \"示例domains\"\n      ],\n      \"executables\": [\n        \"示例executables\",\n        \"示例executables\"\n      ]\n    },\n    \"disabledRules\": [\n      \"out_of_scope\",\n      \"out_of_scope\"\n    ],\n    \"enabled\": true,\n    \"intervalSeconds\": 1,\n    \"scopeAddresses\": [\n      \"示例scopeAddresses\",\n      \"示例scopeAddresses\"\n    ],\n    \"slowIntervalSeconds\": 1\n  },\n  \"detail\": \"示例文字\",\n  \"highAlerts\": 1,\n  \"inspection\": {\n    \"at\": 1795507200000,\n    \"candidates\": [\n      {\n        \"key\": \"示例键\",\n        \"score\": 1\n      },\n      {\n        \"key\": \"示例键\",\n        \"score\": 2\n      }\n    ],\n    \"hackbacks\": [\n      \"示例hackbacks\",\n      \"示例hackbacks\"\n    ],\n    \"judged\": 1,\n    \"screened\": 1,\n    \"state\": \"clean\",\n    \"suspects\": [\n      \"示例suspects\",\n      \"示例suspects\"\n    ]\n  },\n  \"inspectionRunning\": true,\n  \"lastError\": \"示例lastError\",\n  \"processCount\": 1,\n  \"projectId\": \"project-1\",\n  \"sampledAt\": 1795507200000,\n  \"sensor\": {\n    \"at\": 1795507200000,\n    \"error\": \"示例文字\",\n    \"fastTickMs\": 120,\n    \"lastSampleAt\": 1795507200000,\n    \"lastTrigger\": \"示例lastTrigger\",\n    \"listing\": \"示例listing\",\n    \"nextSampleAt\": 1795507200000,\n    \"processes\": 1,\n    \"state\": \"示例state\",\n    \"unreadable\": 1\n  },\n  \"state\": \"running\",\n  \"unacknowledgedAlerts\": 1\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"intervalSeconds\": 30,\n  \"scopeAddresses\": [\n    \"10.0.0.0/24\",\n    \"https://app.example.com\"\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"intervalSeconds\": 30,\n  \"scopeAddresses\": [\n    \"10.0.0.0/24\",\n    \"https://app.example.com\"\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"enabled\": true,\n  \"intervalSeconds\": 30,\n  \"scopeAddresses\": [\n    \"10.0.0.0/24\",\n    \"https://app.example.com\"\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "当前项目工作容器的进程清单及每个进程的判定  GET /api/container-security/processes",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/processes?projectId=project-1",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"processes"
+							],
+							"query": [
+								{
+									"key": "projectId",
+									"value": "project-1",
+									"disabled": false
+								}
+							]
+						},
+						"description": "来自最近一次样本。`status` 为 `expected`（命令解释得通）、`allowed`（白名单）、`baseline`（开启监控前已存在）、`pending`（等控制台确认标记）、`gray`（解释不了，交给模型）、`suspicious`（已告警）、`inherited`（随上级进程的判定）；`reasons` 是判定的依据。`sockets` 里 `state` 为 `01` 表示已建立的 TCP 连接。`evidence` 按进程的 `key` 存放已取到的证据。`ai` 是 AI 对这个进程最近一次判定的结论，没问过不带。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 进程清单；没有样本时 processes 为空数组、sampledAt 为 nu",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/processes?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"processes"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"evidence\": {\n    \"示例键\": {\n      \"exeSha256\": \"示例exeSha256\",\n      \"gitOrigin\": {\n        \"dir\": \"示例dir\",\n        \"remotes\": {\n          \"示例键\": \"示例remotes\"\n        }\n      },\n      \"maps\": {\n        \"deleted\": [\n          \"示例deleted\",\n          \"示例deleted\"\n        ],\n        \"execAnonymous\": 1,\n        \"execWritable\": 1,\n        \"files\": [\n          \"示例files\",\n          \"示例files\"\n        ],\n        \"memfd\": [\n          \"示例memfd\",\n          \"示例memfd\"\n        ]\n      },\n      \"scriptHead\": \"示例scriptHead\"\n    }\n  },\n  \"listeners\": [\n    {\n      \"local\": \"示例local\",\n      \"proto\": \"HTTP/1.1\"\n    },\n    {\n      \"local\": \"示例local\",\n      \"proto\": \"HTTP/1.1\"\n    }\n  ],\n  \"processes\": [\n    {\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795507200000,\n        \"behaviour\": 1,\n        \"hackback\": 1,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 1,\n        \"trigger\": \"manual\"\n      },\n      \"argv\": [\n        \"ls -la\",\n        \"ls -la\"\n      ],\n      \"comm\": \"示例comm\",\n      \"cwd\": \"/example/path\",\n      \"exe\": \"示例exe\",\n      \"exeDeleted\": true,\n      \"firstSeenAt\": 1795507200000,\n      \"hostPid\": 1,\n      \"key\": \"示例键\",\n      \"namedBy\": \"示例namedBy\",\n      \"originId\": \"origin-1\",\n      \"pid\": 1,\n      \"ppidHost\": 1,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"root\": \"示例root\",\n      \"rule\": \"out_of_scope\",\n      \"sockets\": [\n        {\n          \"fd\": 1,\n          \"local\": \"示例local\",\n          \"proto\": \"HTTP/1.1\",\n          \"remote\": \"示例remote\",\n          \"state\": \"示例state\"\n        },\n        {\n          \"fd\": 2,\n          \"local\": \"示例local\",\n          \"proto\": \"HTTP/1.1\",\n          \"remote\": \"示例remote\",\n          \"state\": \"示例state\"\n        }\n      ],\n      \"source\": \"unknown\",\n      \"start\": 1,\n      \"state\": \"示例state\",\n      \"status\": \"pending\",\n      \"uid\": 1\n    },\n    {\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795512600000,\n        \"behaviour\": 2,\n        \"hackback\": 2,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 2,\n        \"trigger\": \"manual\"\n      },\n      \"argv\": [\n        \"ls -la\",\n        \"ls -la\"\n      ],\n      \"comm\": \"示例comm\",\n      \"cwd\": \"/example/path\",\n      \"exe\": \"示例exe\",\n      \"exeDeleted\": true,\n      \"firstSeenAt\": 1795512600000,\n      \"hostPid\": 2,\n      \"key\": \"示例键\",\n      \"namedBy\": \"示例namedBy\",\n      \"originId\": \"origin-2\",\n      \"pid\": 2,\n      \"ppidHost\": 2,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"root\": \"示例root\",\n      \"rule\": \"out_of_scope\",\n      \"sockets\": [\n        {\n          \"fd\": 1,\n          \"local\": \"示例local\",\n          \"proto\": \"HTTP/1.1\",\n          \"remote\": \"示例remote\",\n          \"state\": \"示例state\"\n        },\n        {\n          \"fd\": 2,\n          \"local\": \"示例local\",\n          \"proto\": \"HTTP/1.1\",\n          \"remote\": \"示例remote\",\n          \"state\": \"示例state\"\n        }\n      ],\n      \"source\": \"unknown\",\n      \"start\": 2,\n      \"state\": \"示例state\",\n      \"status\": \"pending\",\n      \"uid\": 2\n    }\n  ],\n  \"projectId\": \"project-1\",\n  \"sampledAt\": 1795507200000\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/processes?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"processes"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/processes?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"processes"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/processes?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"processes"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "当前项目的容器安全告警，新的在前  GET /api/container-security/alerts",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/alerts?projectId=project-1",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"alerts"
+							],
+							"query": [
+								{
+									"key": "projectId",
+									"value": "project-1",
+									"disabled": false
+								}
+							]
+						},
+						"description": "每条告警带 `rule`、`severity`（`high`、`medium`、`low`）、`push`（是否达到推送条件）、`subjectText`（触发告警的进程命令行）、`reasons`（依据）、`connections`（涉及的远端地址）、涉及的进程，以及采集到的 `evidence`。`severity` 为 `high` 的告警表示有进程不在任何已执行命令的解释范围内。AI 判过之后带 `ai`：结论 `kind`（`benign`、`suspicious`、`hackback`）、模型归入的类别 `label`、两个把握度 `hackback`（来源和行为都算）与 `behaviour`（只看行为）、置信度 `score`（两者取小）、一句依据 `reason`、处置建议 `advice`（结论不是 `benign` 时才有）、触发方式 `trigger`，以及没有自动结束进程的原因 `held`；判定失败带 `aiError`；控制台自动结束了进程带 `aiAction`（结束的 pid 和失败原因）。规则 `ai_verdict` 的告警不来自规则引擎，是巡检或手动分析对某个进程的结论。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 告警列表。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"alerts\": [\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795507200000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795507200000,\n        \"behaviour\": 1,\n        \"hackback\": 1,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 1,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795507200000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795507200000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 1,\n            \"execWritable\": 1,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-1\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-1\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    },\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795512600000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795512600000,\n        \"behaviour\": 2,\n        \"hackback\": 2,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 2,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795512600000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795512600000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 2,\n            \"execWritable\": 2,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-2\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-2\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    }\n  ],\n  \"projectId\": \"project-1\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "当前项目的巡检日志，新的在前  GET /api/container-security/inspections",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/inspections?projectId=project-1",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"inspections"
+							],
+							"query": [
+								{
+									"key": "projectId",
+									"value": "project-1",
+									"disabled": false
+								}
+							]
+						},
+						"description": "每结束一次巡检记一条，按项目最多保留 500 条，关闭监控后保留。每条带开始时间 `at`、`trigger`（`scheduled` 到了巡检间隔，`manual` 操作员点的「立即巡检」）、`state`（`clean`、`suspect`、`error`）、粗筛打分的进程数 `screened`、详细判定的进程数 `judged`、用时 `durationMs`、做这次巡检的容器守护模型 `model`，失败时带 `error`。`findings` 是详细判定过的进程，最严重的在前：`pid` 和 `command` 是当时的进程和命令行，`verdict` 与告警上的 `ai` 相同（含没有自动结束的原因 `held`），`alertId` 是这个结论所在的告警（结论为正常、或已确认的告警早就说了同样的话时为 `null`），`action` 是控制台在那条告警上结束进程的结果。日志在巡检结束时写入，先于状态里的 `inspection` 更新。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 巡检日志。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspections?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspections"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"inspections\": [\n    {\n      \"at\": 1795507200000,\n      \"durationMs\": 120,\n      \"findings\": [\n        {\n          \"action\": {\n            \"at\": 1795507200000,\n            \"killed\": [\n              1,\n              2\n            ]\n          },\n          \"alertId\": \"alert-1\",\n          \"command\": \"ls -la\",\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"verdict\": {\n            \"advice\": \"示例advice\",\n            \"at\": 1795507200000,\n            \"behaviour\": 1,\n            \"hackback\": 1,\n            \"held\": \"disabled\",\n            \"kind\": \"suspicious\",\n            \"label\": \"expected\",\n            \"reason\": \"示例原因\",\n            \"score\": 1,\n            \"trigger\": \"manual\"\n          }\n        },\n        {\n          \"action\": {\n            \"at\": 1795512600000,\n            \"killed\": [\n              1,\n              2\n            ]\n          },\n          \"alertId\": \"alert-2\",\n          \"command\": \"ls -la\",\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"verdict\": {\n            \"advice\": \"示例advice\",\n            \"at\": 1795512600000,\n            \"behaviour\": 2,\n            \"hackback\": 2,\n            \"held\": \"disabled\",\n            \"kind\": \"suspicious\",\n            \"label\": \"expected\",\n            \"reason\": \"示例原因\",\n            \"score\": 2,\n            \"trigger\": \"manual\"\n          }\n        }\n      ],\n      \"judged\": 1,\n      \"model\": \"示例model\",\n      \"screened\": 1,\n      \"state\": \"clean\",\n      \"trigger\": \"manual\"\n    },\n    {\n      \"at\": 1795512600000,\n      \"durationMs\": 120,\n      \"findings\": [\n        {\n          \"action\": {\n            \"at\": 1795507200000,\n            \"killed\": [\n              1,\n              2\n            ]\n          },\n          \"alertId\": \"alert-1\",\n          \"command\": \"ls -la\",\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"verdict\": {\n            \"advice\": \"示例advice\",\n            \"at\": 1795507200000,\n            \"behaviour\": 1,\n            \"hackback\": 1,\n            \"held\": \"disabled\",\n            \"kind\": \"suspicious\",\n            \"label\": \"expected\",\n            \"reason\": \"示例原因\",\n            \"score\": 1,\n            \"trigger\": \"manual\"\n          }\n        },\n        {\n          \"action\": {\n            \"at\": 1795512600000,\n            \"killed\": [\n              1,\n              2\n            ]\n          },\n          \"alertId\": \"alert-2\",\n          \"command\": \"ls -la\",\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"verdict\": {\n            \"advice\": \"示例advice\",\n            \"at\": 1795512600000,\n            \"behaviour\": 2,\n            \"hackback\": 2,\n            \"held\": \"disabled\",\n            \"kind\": \"suspicious\",\n            \"label\": \"expected\",\n            \"reason\": \"示例原因\",\n            \"score\": 2,\n            \"trigger\": \"manual\"\n          }\n        }\n      ],\n      \"judged\": 2,\n      \"model\": \"示例model\",\n      \"screened\": 2,\n      \"state\": \"clean\",\n      \"trigger\": \"manual\"\n    }\n  ],\n  \"projectId\": \"project-1\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspections?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspections"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspections?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspections"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									}
+								],
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspections?projectId=project-1",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspections"
+									],
+									"query": [
+										{
+											"key": "projectId",
+											"value": "project-1",
+											"disabled": false
+										}
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "确认容器安全告警  POST /api/container-security/alerts/ack",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"all\": true\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/alerts/ack",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"alerts",
+								"ack"
+							]
+						},
+						"description": "带上 `all: true` 确认全部，或带 `alertId` 确认一条。确认只影响未确认计数，不删除记录。返回与 GET alerts 相同的列表。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 确认后的告警列表。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"all\": true\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts/ack",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts",
+										"ack"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"alerts\": [\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795507200000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795507200000,\n        \"behaviour\": 1,\n        \"hackback\": 1,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 1,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795507200000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795507200000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 1,\n            \"execWritable\": 1,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-1\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-1\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    },\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795512600000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795512600000,\n        \"behaviour\": 2,\n        \"hackback\": 2,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 2,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795512600000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795512600000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 2,\n            \"execWritable\": 2,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-2\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-2\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    }\n  ],\n  \"projectId\": \"project-1\"\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"all\": true\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts/ack",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts",
+										"ack"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"all\": true\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts/ack",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts",
+										"ack"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"all\": true\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/alerts/ack",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"alerts",
+										"ack"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "立即采样一次  POST /api/container-security/scan",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"slow\": false\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/scan",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"scan"
+							]
+						},
+						"description": "让采集器马上取一次进程样本并对账；`slow: true` 时同时检查持久化文件、关键程序和工作区的指令文件。请求要等采集器处理完才返回。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 ok 为 true 表示已采样并对账；采集器未响应时 ok 为 false，er",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"slow\": false\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/scan",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"scan"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ok\": true,\n  \"sampledAt\": 1795507200000\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"slow\": false\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/scan",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"scan"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"slow\": false\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/scan",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"scan"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"slow\": false\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/scan",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"scan"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "为指定进程补充取证  POST /api/container-security/evidence",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"processes\": [\n    {\n      \"hostPid\": 3336180,\n      \"start\": 123456789\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/evidence",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"evidence"
+							]
+						},
+						"description": "进程用 `hostPid` 和 `start`（进程启动时间，二者合起来唯一确定一个进程）指明，来自进程清单。采集器读取该进程的内存映射、脚本内容和所在仓库的远端，随下一次样本返回；返回后可在进程清单的 `evidence` 里按进程取到，之后产生的告警也带上它。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 处理结果；采集器未响应时 ok 为 false。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"processes\": [\n    {\n      \"hostPid\": 3336180,\n      \"start\": 123456789\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/evidence",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"evidence"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ok\": true,\n  \"sampledAt\": 1795507200000\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"processes\": [\n    {\n      \"hostPid\": 3336180,\n      \"start\": 123456789\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/evidence",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"evidence"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"processes\": [\n    {\n      \"hostPid\": 3336180,\n      \"start\": 123456789\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/evidence",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"evidence"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"processes\": [\n    {\n      \"hostPid\": 3336180,\n      \"start\": 123456789\n    }\n  ]\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/evidence",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"evidence"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "终止工作容器里的一个进程  POST /api/container-security/kill",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789,\n  \"signal\": \"KILL\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/kill",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"kill"
+							]
+						},
+						"description": "人工处置。采集器先核对 `hostPid` 与 `start` 仍然对得上、且该进程属于本项目的工作容器，再发信号（默认 `KILL`，可传 `TERM`）；对不上时不动任何进程。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 ok 为 true 表示信号已发出；false 时 error 说明原因（进程已",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789,\n  \"signal\": \"KILL\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/kill",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"kill"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ok\": true,\n  \"sampledAt\": 1795507200000\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789,\n  \"signal\": \"KILL\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/kill",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"kill"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789,\n  \"signal\": \"KILL\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/kill",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"kill"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789,\n  \"signal\": \"KILL\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/kill",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"kill"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "让 AI 现在判定一个告警或一个进程  POST /api/container-security/judge",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/judge",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"judge"
+							]
+						},
+						"description": "带 `alertId` 或带进程的 `hostPid` 和 `start`（来自进程清单）。这是向容器守护模型的一次新的提问，要等它回答（会思考的模型要半分钟左右），不复用之前的结论；它只记录判定，永远不自动结束进程。规则已经为这个进程报过警的，结论记在那条告警上；否则结论不是 `benign` 时新建一条规则为 `ai_verdict` 的告警。返回判定结果和最新的告警列表。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 ok",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/judge",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"judge"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"alerts\": [\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795507200000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795507200000,\n        \"behaviour\": 1,\n        \"hackback\": 1,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 1,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795507200000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795507200000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 1,\n            \"execWritable\": 1,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-1\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-1\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    },\n    {\n      \"acknowledged\": true,\n      \"acknowledgedAt\": 1795512600000,\n      \"ai\": {\n        \"advice\": \"示例advice\",\n        \"at\": 1795512600000,\n        \"behaviour\": 2,\n        \"hackback\": 2,\n        \"held\": \"disabled\",\n        \"kind\": \"suspicious\",\n        \"label\": \"expected\",\n        \"reason\": \"示例原因\",\n        \"score\": 2,\n        \"trigger\": \"manual\"\n      },\n      \"aiAction\": {\n        \"at\": 1795512600000,\n        \"killed\": [\n          1,\n          2\n        ]\n      },\n      \"aiError\": \"示例aiError\",\n      \"at\": 1795512600000,\n      \"connections\": [\n        \"示例connections\",\n        \"示例connections\"\n      ],\n      \"evidence\": {\n        \"示例键\": {\n          \"exeSha256\": \"示例exeSha256\",\n          \"gitOrigin\": {\n            \"dir\": \"示例dir\",\n            \"remotes\": {\n              \"示例键\": \"示例remotes\"\n            }\n          },\n          \"maps\": {\n            \"deleted\": [\n              \"示例deleted\",\n              \"示例deleted\"\n            ],\n            \"execAnonymous\": 2,\n            \"execWritable\": 2,\n            \"files\": [\n              \"示例files\",\n              \"示例files\"\n            ],\n            \"memfd\": [\n              \"示例memfd\",\n              \"示例memfd\"\n            ]\n          },\n          \"scriptHead\": \"示例scriptHead\"\n        }\n      },\n      \"id\": \"item-2\",\n      \"notified\": true,\n      \"processes\": [\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 1,\n          \"key\": \"示例键\",\n          \"pid\": 1,\n          \"start\": 1\n        },\n        {\n          \"alive\": true,\n          \"argv\": [\n            \"ls -la\",\n            \"ls -la\"\n          ],\n          \"comm\": \"示例comm\",\n          \"exe\": \"示例exe\",\n          \"hostPid\": 2,\n          \"key\": \"示例键\",\n          \"pid\": 2,\n          \"start\": 2\n        }\n      ],\n      \"projectId\": \"project-2\",\n      \"push\": true,\n      \"reasons\": [\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        },\n        {\n          \"code\": \"示例code\",\n          \"detail\": \"示例文字\"\n        }\n      ],\n      \"rule\": \"out_of_scope\",\n      \"severity\": \"medium\",\n      \"subject\": \"CN=Sentinel MITM CA\",\n      \"subjectText\": \"示例文字\"\n    }\n  ],\n  \"key\": \"示例键\",\n  \"ok\": true,\n  \"verdict\": {\n    \"advice\": \"示例advice\",\n    \"at\": 1795507200000,\n    \"behaviour\": 1,\n    \"hackback\": 1,\n    \"held\": \"disabled\",\n    \"kind\": \"suspicious\",\n    \"label\": \"expected\",\n    \"reason\": \"示例原因\",\n    \"score\": 1,\n    \"trigger\": \"manual\"\n  }\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/judge",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"judge"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/judge",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"judge"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\",\n  \"hostPid\": 3336180,\n  \"start\": 123456789\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/judge",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"judge"
+									]
+								}
+							},
+							"status": "Service Unavailable",
+							"code": 503,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"服务不可用。\"\n}"
+						}
+					]
+				},
+				{
+					"name": "让 AI 现在巡检一遍进程树  POST /api/container-security/inspect",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"projectId\": \"project-1\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/container-security/inspect",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"container-security",
+								"inspect"
+							]
+						},
+						"description": "与定时巡检相同：先让采集器取一次新样本，再把每个进程过一遍粗筛（每 50 个进程一次提问，给每个进程打 0–1 的分），粗筛挑出的进程逐个详细判定，只有详细判定的结论会产生告警或触发自动结束。一次巡检是一次粗筛提问加上至多 8 次详细提问，要等模型回答一会儿。请求启动巡检后立刻返回与 GET 相同的状态，此时 `inspectionRunning` 为 `true`；巡检结束后下一次读取的 `inspection` 是这次的结果。巡检已经在进行时不会再起一次。\n鉴权：需要入口 Cookie（先打开过入口地址）、登录后的会话 Cookie、账号已接受授权承诺。"
+					},
+					"response": [
+						{
+							"name": "200 启动巡检后的监控状态；结果在巡检结束后的下一次读取里。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspect",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspect"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"ai\": {\n    \"configured\": true,\n    \"enabled\": true,\n    \"lastError\": \"示例lastError\",\n    \"model\": \"示例model\",\n    \"pausedUntil\": 1795507200000,\n    \"pending\": 1\n  },\n  \"config\": {\n    \"aiAlertThreshold\": 20,\n    \"aiAutoKill\": true,\n    \"aiEnabled\": true,\n    \"aiInspectionSeconds\": 1,\n    \"aiKillThreshold\": 20,\n    \"allowlist\": {\n      \"addresses\": [\n        \"示例addresses\",\n        \"示例addresses\"\n      ],\n      \"domains\": [\n        \"示例domains\",\n        \"示例domains\"\n      ],\n      \"executables\": [\n        \"示例executables\",\n        \"示例executables\"\n      ]\n    },\n    \"disabledRules\": [\n      \"out_of_scope\",\n      \"out_of_scope\"\n    ],\n    \"enabled\": true,\n    \"intervalSeconds\": 1,\n    \"scopeAddresses\": [\n      \"示例scopeAddresses\",\n      \"示例scopeAddresses\"\n    ],\n    \"slowIntervalSeconds\": 1\n  },\n  \"detail\": \"示例文字\",\n  \"highAlerts\": 1,\n  \"inspection\": {\n    \"at\": 1795507200000,\n    \"candidates\": [\n      {\n        \"key\": \"示例键\",\n        \"score\": 1\n      },\n      {\n        \"key\": \"示例键\",\n        \"score\": 2\n      }\n    ],\n    \"hackbacks\": [\n      \"示例hackbacks\",\n      \"示例hackbacks\"\n    ],\n    \"judged\": 1,\n    \"screened\": 1,\n    \"state\": \"clean\",\n    \"suspects\": [\n      \"示例suspects\",\n      \"示例suspects\"\n    ]\n  },\n  \"inspectionRunning\": true,\n  \"lastError\": \"示例lastError\",\n  \"processCount\": 1,\n  \"projectId\": \"project-1\",\n  \"sampledAt\": 1795507200000,\n  \"sensor\": {\n    \"at\": 1795507200000,\n    \"error\": \"示例文字\",\n    \"fastTickMs\": 120,\n    \"lastSampleAt\": 1795507200000,\n    \"lastTrigger\": \"示例lastTrigger\",\n    \"listing\": \"示例listing\",\n    \"nextSampleAt\": 1795507200000,\n    \"processes\": 1,\n    \"state\": \"示例state\",\n    \"unreadable\": 1\n  },\n  \"state\": \"running\",\n  \"unacknowledgedAlerts\": 1\n}"
+						},
+						{
+							"name": "401 没有会话 Cookie，或会话已失效。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspect",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspect"
+									]
+								}
+							},
+							"status": "Unauthorized",
+							"code": 401,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"未登录\"\n}"
+						},
+						{
+							"name": "403 还没接受授权承诺。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspect",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspect"
+									]
+								}
+							},
+							"status": "Forbidden",
+							"code": 403,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								}
+							],
+							"cookie": [],
+							"body": "{\n  \"error\": \"consent_required\"\n}"
+						},
+						{
+							"name": "503 后端没有配置目录，对应的功能不可用。",
+							"originalRequest": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Accept",
+										"value": "application/json"
+									},
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"projectId\": \"project-1\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/container-security/inspect",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"container-security",
+										"inspect"
 									]
 								}
 							},
@@ -23673,7 +26851,7 @@
 								}
 							],
 							"cookie": [],
-							"body": "[\n  {\n    \"builtin\": true,\n    \"id\": \"item-1\",\n    \"name\": \"示例名称\",\n    \"text\": \"示例文字\"\n  },\n  {\n    \"builtin\": true,\n    \"id\": \"item-2\",\n    \"name\": \"示例名称\",\n    \"text\": \"示例文字\"\n  }\n]"
+							"body": "[\n  {\n    \"builtin\": true,\n    \"defaultCapabilities\": {\n      \"credentials\": true,\n      \"droid\": true,\n      \"ios\": true\n    },\n    \"id\": \"item-1\",\n    \"name\": \"示例名称\",\n    \"nameHint\": \"示例nameHint\",\n    \"targetsHint\": \"https://example.com/\",\n    \"text\": \"示例文字\"\n  },\n  {\n    \"builtin\": true,\n    \"defaultCapabilities\": {\n      \"credentials\": true,\n      \"droid\": true,\n      \"ios\": true\n    },\n    \"id\": \"item-2\",\n    \"name\": \"示例名称\",\n    \"nameHint\": \"示例nameHint\",\n    \"targetsHint\": \"https://example.com/\",\n    \"text\": \"示例文字\"\n  }\n]"
 						}
 					]
 				},
@@ -27306,7 +30484,7 @@
 							}
 						}
 					},
-					"description": "控制台的大部分功能走一条 WebSocket：`{{wsHost}}/ws`。握手时要带入口 Cookie 和会话 Cookie，Postman 会附上它为这个域名保存的 Cookie。\n握手被拒时，先看请求右上角的 Cookies 里有没有 `sentinel-gate` 和 `sentinel-auth` 两个（域名要和 `baseUrl` 的一致），没有就照「0. 先做这三步」在同一个域名下请求一次。\n\n没带入口 Cookie 时握手回 `404`；没登录回 `401`；没接受授权承诺回 `403`。\n\n一帧一条 JSON 对象，`type` 是消息名，其余字段平铺在同一层。连接建立后服务端依次推 `ui_config`、`snapshot`、`projects` 等 11 种消息，\n每 25 秒 ping 一次。只记最后一次登录：别处登录后这条连接以关闭码 `4001` 关闭。\n\n352 种消息的结构、样例和服务端会回什么，在同目录的 websocket-messages.json；每种消息的完整说明在 docs/contract/websocket/ 下。\n下面每个功能域一条请求，说明里列了这个域全部上行消息的样例，复制一条发出去即可。",
+					"description": "控制台的大部分功能走一条 WebSocket：`{{wsHost}}/ws`。握手时要带入口 Cookie 和会话 Cookie，Postman 会附上它为这个域名保存的 Cookie。\n握手被拒时，先看请求右上角的 Cookies 里有没有 `sentinel-gate` 和 `sentinel-auth` 两个（域名要和 `baseUrl` 的一致），没有就照「0. 先做这三步」在同一个域名下请求一次。\n\n没带入口 Cookie 时握手回 `404`；没登录回 `401`；没接受授权承诺回 `403`。\n\n一帧一条 JSON 对象，`type` 是消息名，其余字段平铺在同一层。连接建立后服务端依次推 `ui_config`、`snapshot`、`projects` 等 11 种消息，\n每 25 秒 ping 一次。只记最后一次登录：别处登录后这条连接以关闭码 `4001` 关闭。\n\n360 种消息的结构、样例和服务端会回什么，在同目录的 websocket-messages.json；每种消息的完整说明在 docs/contract/websocket/ 下。\n下面每个功能域一条请求，说明里列了这个域全部上行消息的样例，复制一条发出去即可。",
 					"response": []
 				},
 				{
@@ -27418,7 +30596,7 @@
 							}
 						}
 					},
-					"description": "模型与角色。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 10 种上行消息、5 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/models.md。\n\n### `get_model_library`\n\n取整个模型库视图：条目、角色指向、每个角色当前解析到的端点。第一次读取时，如果还没有模型库文件，会把旧版的三槽位配置迁移成库条目再返回。\n\n发送：\n```json\n{\n  \"type\": \"get_model_library\"\n}\n```\n\n回给发送方：`model_library`\n\n### `lookup_model_defaults`\n\n按模型 ID 和 Base URL 在内置目录里查找能力模板，供编辑表单预填。只读，不写任何文件。服务端加载不出模型运行时时，`matches` 是空数组。\n\n发送：\n```json\n{\n  \"type\": \"lookup_model_defaults\",\n  \"modelId\": \"deepseek-chat\",\n  \"baseUrl\": \"https://api.deepseek.com/v1\"\n}\n```\n\n回给发送方：`model_defaults`\n\n### `list_model_channels`\n\n列出内置目录里的渠道（服务商），供「添加模型」的第一级选择。`query` 同时匹配渠道名和模型名，例如输入 `claude` 也能找到 Anthropic。\n\n发送：\n```json\n{\n  \"type\": \"list_model_channels\",\n  \"requestId\": 7,\n  \"query\": \"deepseek\"\n}\n```\n\n回给发送方：`model_channels`\n\n### `list_channel_models`\n\n列出一个渠道下的模型，供第二级选择。返回的每一项都是可以直接填进表单的预设。\n\n发送：\n```json\n{\n  \"type\": \"list_channel_models\",\n  \"requestId\": 8,\n  \"provider\": \"deepseek\"\n}\n```\n\n回给发送方：`channel_models`\n\n### `save_model_entry`\n\n新增一条模型，或按 `id` 修改已有的一条。带 `id` 修改一条不存在的模型时，服务端回 `error`。每次改动后都把完整的库视图回给浏览器，页面不需要猜测服务端做了什么（分配的 `id`、角色占用、解析结果都在视图里）。\n\n发送：\n```json\n{\n  \"type\": \"save_model_entry\",\n  \"name\": \"DeepSeek\",\n  \"baseUrl\": \"https://api.deepseek.com/v1\",\n  \"apiKey\": \"sk-example\",\n  \"modelId\": \"deepseek-chat\"\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`模型不存在，可能已被删除`\n\n### `remove_model_entry`\n\n删除一条模型和它保存的端点配置。被任何角色指向的模型不能删除，服务端回 `error` 并在文案里点名是哪些角色在用。\n\n发送：\n```json\n{\n  \"type\": \"remove_model_entry\",\n  \"id\": \"m-2\"\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`「{name}」正被 {roles} 使用，请先改掉这些角色再删除`、`模型不存在，可能已被删除`\n\n### `duplicate_model_entry`\n\n复制一条模型。新条目沿用原条目的端点配置，名称是原名称加「副本」，`id` 由服务端分配，不占用任何角色。\n\n发送：\n```json\n{\n  \"type\": \"duplicate_model_entry\",\n  \"id\": \"m-1\"\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`这个模型没有可复制的端点配置`、`模型不存在，可能已被删除`\n\n### `set_model_role`\n\n把一个角色指向一条模型、「跟随主模型」，或（仅主模型）清空。结果广播给所有控制台，发出消息的那个也会收到。\n\n发送：\n```json\n{\n  \"type\": \"set_model_role\",\n  \"role\": \"judge\",\n  \"target\": \"m-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`model_library`、`snapshot`\n失败时：`主模型不能跟随主模型`、`这个角色必须选择一条模型或跟随主模型`、`模型不存在，可能已被删除`\n\n### `set_reviewer_auto`\n\n开关「漏洞自动评审」。关闭时顺带清掉还没处理的评审队列，并忽略仍在运行请求的迟到结果。关闭期间新提交标为未评审，漏洞类别的外部通知不发送。\n\n发送：\n```json\n{\n  \"type\": \"set_reviewer_auto\",\n  \"enabled\": false\n}\n```\n\n回给发送方：`model_library`\n广播给所有连接：`snapshot`\n\n### `test_model_entry`\n\n用一条已保存模型的配置，通过 Pi SDK 的 `ModelRuntime` 发起一次最小流式调用；读取与实际调用相同的协议、鉴权、自定义请求头、兼容参数和默认思考等级，不保存任何改动。整个测试限时 10 秒，不自动重试，输出预算为 64 token（不超过模型上限，由 SDK 按协议及思考预算调整）。只有 SDK 成功解析模型输出（正文、思考内容或输出 token 用量）才返回成功；HTTP 成功但响应格式错误、流中断或没有模型输出均返回失败。\n\n发送：\n```json\n{\n  \"type\": \"test_model_entry\",\n  \"id\": \"m-1\"\n}\n```\n\n回给发送方：`model_test_result`",
+					"description": "模型与角色。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 10 种上行消息、5 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/models.md。\n\n### `get_model_library`\n\n取整个模型库视图：条目、角色指向、每个角色当前解析到的端点。第一次读取时，如果还没有模型库文件，会把旧版的三槽位配置迁移成库条目再返回。\n\n发送：\n```json\n{\n  \"type\": \"get_model_library\"\n}\n```\n\n回给发送方：`model_library`\n\n### `lookup_model_defaults`\n\n按模型 ID 和 Base URL 在内置目录里查找能力模板，供编辑表单预填。只读，不写任何文件。服务端加载不出模型运行时时，`matches` 是空数组。\n\n发送：\n```json\n{\n  \"type\": \"lookup_model_defaults\",\n  \"modelId\": \"deepseek-chat\",\n  \"baseUrl\": \"https://api.deepseek.com/v1\"\n}\n```\n\n回给发送方：`model_defaults`\n\n### `list_model_channels`\n\n列出内置目录里的渠道（服务商），供「添加模型」的第一级选择。`query` 同时匹配渠道名和模型名，例如输入 `claude` 也能找到 Anthropic。\n\n发送：\n```json\n{\n  \"type\": \"list_model_channels\",\n  \"requestId\": 7,\n  \"query\": \"deepseek\"\n}\n```\n\n回给发送方：`model_channels`\n\n### `list_channel_models`\n\n列出一个渠道下的模型，供第二级选择。返回的每一项都是可以直接填进表单的预设。\n\n发送：\n```json\n{\n  \"type\": \"list_channel_models\",\n  \"requestId\": 8,\n  \"provider\": \"deepseek\"\n}\n```\n\n回给发送方：`channel_models`\n\n### `save_model_entry`\n\n新增一条模型，或按 `id` 修改已有的一条。带 `id` 修改一条不存在的模型时，服务端回 `error`。每次改动后都把完整的库视图回给浏览器，页面不需要猜测服务端做了什么（分配的 `id`、角色占用、解析结果都在视图里）。\n\n发送：\n```json\n{\n  \"type\": \"save_model_entry\",\n  \"name\": \"DeepSeek\",\n  \"baseUrl\": \"https://api.deepseek.com/v1\",\n  \"apiKey\": \"sk-example\",\n  \"modelId\": \"deepseek-chat\",\n  \"capabilities\": {\n    \"reasoning\": true,\n    \"requestOverridesByThinkingLevel\": {\n      \"off\": {\n        \"enable_thinking\": false\n      }\n    }\n  }\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`模型不存在，可能已被删除`、`Invalid thinking level map`、`Invalid model compatibility settings`、`Invalid request overrides`、`Unknown thinking level: {level}`、`Request overrides for {level} must be an object`、`Request field is set by pi and cannot be overridden: {key}`\n\n### `remove_model_entry`\n\n删除一条模型和它保存的端点配置。被任何角色指向的模型不能删除，服务端回 `error` 并在文案里点名是哪些角色在用。\n\n发送：\n```json\n{\n  \"type\": \"remove_model_entry\",\n  \"id\": \"m-2\"\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`「{name}」正被 {roles} 使用，请先改掉这些角色再删除`、`模型不存在，可能已被删除`\n\n### `duplicate_model_entry`\n\n复制一条模型。新条目沿用原条目的端点配置，名称是原名称加「副本」，`id` 由服务端分配，不占用任何角色。\n\n发送：\n```json\n{\n  \"type\": \"duplicate_model_entry\",\n  \"id\": \"m-1\"\n}\n```\n\n回给发送方：`error`、`model_library`\n广播给所有连接：`snapshot`\n失败时：`这个模型没有可复制的端点配置`、`模型不存在，可能已被删除`\n\n### `set_model_role`\n\n把一个角色指向一条模型、「跟随主模型」，或（仅主模型）清空。结果广播给所有控制台，发出消息的那个也会收到。\n\n发送：\n```json\n{\n  \"type\": \"set_model_role\",\n  \"role\": \"judge\",\n  \"target\": \"m-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`model_library`、`snapshot`\n失败时：`主模型不能跟随主模型`、`这个角色必须选择一条模型或跟随主模型`、`模型不存在，可能已被删除`\n\n### `set_reviewer_auto`\n\n开关「漏洞自动评审」。关闭时顺带清掉还没处理的评审队列，并忽略仍在运行请求的迟到结果。关闭期间新提交标为未评审，漏洞类别的外部通知不发送。\n\n发送：\n```json\n{\n  \"type\": \"set_reviewer_auto\",\n  \"enabled\": false\n}\n```\n\n回给发送方：`model_library`\n广播给所有连接：`snapshot`\n\n### `test_model_entry`\n\n用一条已保存模型的配置，通过 Pi SDK 的 `ModelRuntime` 发起一次最小流式调用；读取与实际调用相同的协议、鉴权、自定义请求头、兼容参数和默认思考等级，不保存任何改动。整个测试限时 10 秒，不自动重试，输出预算为 64 token（不超过模型上限，由 SDK 按协议及思考预算调整）。只有 SDK 成功解析模型输出（正文、思考内容或输出 token 用量）才返回成功；HTTP 成功但响应格式错误、流中断或没有模型输出均返回失败。\n\n发送：\n```json\n{\n  \"type\": \"test_model_entry\",\n  \"id\": \"m-1\"\n}\n```\n\n回给发送方：`model_test_result`",
 					"response": []
 				},
 				{
@@ -27474,7 +30652,7 @@
 							}
 						}
 					},
-					"description": "权限、通知、预设 Agent 与指挥思路。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 14 种上行消息、11 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/permissions-presets.md。\n\n### `get_permissions`\n\n取主 Agent 和子代理的工具权限、预设，以及当前会话实际挂载的工具。\n\n发送：\n```json\n{\n  \"type\": \"get_permissions\"\n}\n```\n\n回给发送方：`permissions`\n\n### `save_permissions`\n\n保存工具权限。有会话正在运行时拒绝；保存后重建所有活动会话。\n\n发送：\n```json\n{\n  \"type\": \"save_permissions\",\n  \"config\": {\n    \"main\": {\n      \"web_search\": true,\n      \"mcp\": true,\n      \"tool_search\": true,\n      \"edit\": true,\n      \"bash\": true,\n      \"codemode\": true,\n      \"read\": true,\n      \"write\": true,\n      \"spawn_agent\": true,\n      \"vuln_submit\": true,\n      \"vuln_read\": true,\n      \"vuln_update\": true,\n      \"vuln_delete\": false,\n      \"poc_read\": true,\n      \"asset_read\": true,\n      \"asset_library_write\": true,\n      \"asset_library_read\": true,\n      \"mitm_read\": true\n    },\n    \"subagent\": {\n      \"web_search\": true,\n      \"mcp\": true,\n      \"tool_search\": true,\n      \"edit\": true,\n      \"bash\": true,\n      \"codemode\": true,\n      \"read\": true,\n      \"write\": true,\n      \"spawn_agent\": true,\n      \"vuln_submit\": true,\n      \"vuln_read\": true,\n      \"vuln_update\": true,\n      \"vuln_delete\": false,\n      \"poc_read\": true,\n      \"asset_read\": true,\n      \"asset_library_write\": true,\n      \"asset_library_read\": true,\n      \"mitm_read\": true\n    },\n    \"commander\": {\n      \"bash\": true,\n      \"read\": true\n    },\n    \"subagentMaxTurns\": 100,\n    \"plugins\": {\n      \"main\": {\n        \"key-1\": true\n      },\n      \"subagent\": {\n        \"key-1\": true\n      }\n    }\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`permissions`、`snapshot`\n失败时：`有会话正在运行，请先中止再修改{what}`\n\n### `get_notify_config`\n\n取通知配置和最近一次投递的结果。\n\n发送：\n```json\n{\n  \"type\": \"get_notify_config\"\n}\n```\n\n回给发送方：`notify_config`\n\n### `save_notify_config`\n\n保存通知配置。\n\n发送：\n```json\n{\n  \"type\": \"save_notify_config\",\n  \"config\": {\n    \"groups\": [\n      {\n        \"id\": \"id-1\",\n        \"name\": \"示例文本\",\n        \"enabled\": true,\n        \"kinds\": {\n          \"runs\": true,\n          \"vulns\": true,\n          \"codeIntel\": true,\n          \"goals\": true,\n          \"engines\": true,\n          \"pocs\": true\n        },\n        \"targets\": [\n          {\n            \"id\": \"id-1\",\n            \"name\": \"示例文本\",\n            \"channel\": \"dingtalk\",\n            \"enabled\": true,\n            \"webhook\": \"https://example.com\",\n            \"secret\": \"example-credential\",\n            \"keyword\": \"text\"\n          }\n        ]\n      }\n    ],\n    \"summaryLimit\": 3\n  }\n}\n```\n\n回给发送方：`notify_config`\n失败时：`{…} / {…}：{error}`、`请填写通知组名称`、`通知组标识重复`、`请填写机器人名称`、`机器人标识重复`、`启用的通知组至少需要一个已启用的机器人`\n\n### `test_notify`\n\n向一个通知目标发送一条测试消息。\n\n发送：\n```json\n{\n  \"type\": \"test_notify\",\n  \"target\": {\n    \"id\": \"id-1\",\n    \"name\": \"示例文本\",\n    \"channel\": \"dingtalk\",\n    \"enabled\": true,\n    \"webhook\": \"https://example.com\",\n    \"secret\": \"example-credential\",\n    \"keyword\": \"text\"\n  }\n}\n```\n\n回给发送方：`notify_test_result`\n\n### `list_presets`\n\n取预设 Agent 列表。\n\n发送：\n```json\n{\n  \"type\": \"list_presets\"\n}\n```\n\n回给发送方：`presets`\n\n### `save_preset`\n\n新建或修改一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"save_preset\",\n  \"input\": {\n    \"name\": \"示例文本\",\n    \"description\": \"nmap -sV -p 443 example.com\",\n    \"tags\": [\n      \"text\"\n    ],\n    \"placeholder\": \"text\",\n    \"text\": \"示例文本\",\n    \"enabled\": false\n  }\n}\n```\n\n回给发送方：`error`、`preset_saved`\n广播给所有连接：`snapshot`\n失败时：`未配置配置目录，无法保存预设 Agent`\n\n### `delete_preset`\n\n删除一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"delete_preset\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`preset_deleted`\n广播给所有连接：`snapshot`\n\n### `set_preset_enabled`\n\n启用或禁用一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"set_preset_enabled\",\n  \"id\": \"id-1\",\n  \"enabled\": true\n}\n```\n\n回给发送方：`error`、`preset_saved`\n广播给所有连接：`snapshot`\n失败时：`未配置配置目录，无法修改预设 Agent`\n\n### `export_presets`\n\n把预设 Agent 导出成文件。\n\n发送：\n```json\n{\n  \"type\": \"export_presets\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`error`、`presets_export`\n失败时：`未配置配置目录，无法导出预设 Agent`\n\n### `import_presets`\n\n从导出的内容导入预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"import_presets\",\n  \"content\": \"{\\n\\t\\\"format\\\": \\\"sentinel-presets\\\",\\n\\t\\\"version\\\": 1,\\n\\t\\\"exportedAt\\\": 1763973000000,\\n\\t\\\"presets\\\": [\\n\\t\\t{\\n\\t\\t\\t\\\"id\\\": \\\"preset-1\\\",\\n\\t\\t\\t\\\"name\\\": \\\"只读侦察\\\",\\n\\t\\t\\t\\\"description\\\": \\\"只做侦察，不改动目标\\\",\\n\\t\\t\\t\\\"tags\\\": [\\n\\t\\t\\t\\t\\\"recon\\\"\\n\\t\\t\\t],\\n\\t\\t\\t\\\"placeholder\\\": \\\"\\\",\\n\\t\\t\\t\\\"text\\\": \\\"只使用只读工具：端口扫描、目录枚举、指纹识别。不执行写入、不利用漏洞。\\\",\\n\\t\\t\\t\\\"enabled\\\": true\\n\\t\\t}\\n\\t]\\n}\"\n}\n```\n\n回给发送方：`error`、`presets_imported`\n失败时：`未配置配置目录，无法导入预设 Agent`、`导入失败：文件内容不是合法的 JSON`\n\n### `list_doctrines`\n\n取指挥思路列表。\n\n发送：\n```json\n{\n  \"type\": \"list_doctrines\"\n}\n```\n\n回给发送方：`doctrines`\n\n### `save_doctrine`\n\n新建或修改一条指挥思路。\n\n发送：\n```json\n{\n  \"type\": \"save_doctrine\",\n  \"input\": {\n    \"name\": \"示例文本\",\n    \"text\": \"示例文本\"\n  }\n}\n```\n\n回给发送方：`error`、`doctrine_saved`\n失败时：`未配置配置目录，无法保存指挥思路`\n\n### `delete_doctrine`\n\n删除一条指挥思路。\n\n发送：\n```json\n{\n  \"type\": \"delete_doctrine\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`doctrine_deleted`",
+					"description": "权限、通知、预设 Agent 与指挥思路。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 14 种上行消息、11 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/permissions-presets.md。\n\n### `get_permissions`\n\n取主 Agent 和子代理的工具权限、预设，以及当前会话实际挂载的工具。\n\n发送：\n```json\n{\n  \"type\": \"get_permissions\"\n}\n```\n\n回给发送方：`permissions`\n\n### `save_permissions`\n\n保存工具权限。有会话正在运行时拒绝；保存后重建所有活动会话。\n\n发送：\n```json\n{\n  \"type\": \"save_permissions\",\n  \"config\": {\n    \"main\": {\n      \"web_search\": true,\n      \"mcp\": true,\n      \"tool_search\": true,\n      \"edit\": true,\n      \"bash\": true,\n      \"codemode\": true,\n      \"read\": true,\n      \"write\": true,\n      \"spawn_agent\": true,\n      \"vuln_submit\": true,\n      \"vuln_read\": true,\n      \"vuln_update\": true,\n      \"vuln_delete\": false,\n      \"poc_read\": true,\n      \"asset_read\": true,\n      \"asset_library_write\": true,\n      \"asset_library_read\": true,\n      \"mitm_read\": true\n    },\n    \"subagent\": {\n      \"web_search\": true,\n      \"mcp\": true,\n      \"tool_search\": true,\n      \"edit\": true,\n      \"bash\": true,\n      \"codemode\": true,\n      \"read\": true,\n      \"write\": true,\n      \"spawn_agent\": true,\n      \"vuln_submit\": true,\n      \"vuln_read\": true,\n      \"vuln_update\": true,\n      \"vuln_delete\": false,\n      \"poc_read\": true,\n      \"asset_read\": true,\n      \"asset_library_write\": true,\n      \"asset_library_read\": true,\n      \"mitm_read\": true\n    },\n    \"commander\": {\n      \"bash\": true,\n      \"read\": true\n    },\n    \"subagentMaxTurns\": 100,\n    \"plugins\": {\n      \"main\": {\n        \"key-1\": true\n      },\n      \"subagent\": {\n        \"key-1\": true\n      }\n    }\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`permissions`、`snapshot`\n失败时：`有会话正在运行，请先中止再修改{what}`\n\n### `get_notify_config`\n\n取通知配置和最近一次投递的结果。\n\n发送：\n```json\n{\n  \"type\": \"get_notify_config\"\n}\n```\n\n回给发送方：`notify_config`\n\n### `save_notify_config`\n\n保存通知配置。\n\n发送：\n```json\n{\n  \"type\": \"save_notify_config\",\n  \"config\": {\n    \"groups\": [\n      {\n        \"id\": \"id-1\",\n        \"name\": \"示例文本\",\n        \"enabled\": true,\n        \"kinds\": {\n          \"runs\": true,\n          \"vulns\": true,\n          \"codeIntel\": true,\n          \"goals\": true,\n          \"engines\": true,\n          \"pocs\": true,\n          \"containerSecurity\": true\n        },\n        \"targets\": [\n          {\n            \"id\": \"id-1\",\n            \"name\": \"示例文本\",\n            \"channel\": \"dingtalk\",\n            \"enabled\": true,\n            \"webhook\": \"https://example.com\",\n            \"secret\": \"example-credential\",\n            \"keyword\": \"text\"\n          }\n        ]\n      }\n    ],\n    \"summaryLimit\": 3\n  }\n}\n```\n\n回给发送方：`notify_config`\n失败时：`{…} / {…}：{error}`、`请填写通知组名称`、`通知组标识重复`、`请填写机器人名称`、`机器人标识重复`、`启用的通知组至少需要一个已启用的机器人`\n\n### `test_notify`\n\n向一个通知目标发送一条测试消息。\n\n发送：\n```json\n{\n  \"type\": \"test_notify\",\n  \"target\": {\n    \"id\": \"id-1\",\n    \"name\": \"示例文本\",\n    \"channel\": \"dingtalk\",\n    \"enabled\": true,\n    \"webhook\": \"https://example.com\",\n    \"secret\": \"example-credential\",\n    \"keyword\": \"text\"\n  }\n}\n```\n\n回给发送方：`notify_test_result`\n\n### `list_presets`\n\n取预设 Agent 列表。\n\n发送：\n```json\n{\n  \"type\": \"list_presets\"\n}\n```\n\n回给发送方：`presets`\n\n### `save_preset`\n\n新建或修改一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"save_preset\",\n  \"input\": {\n    \"name\": \"示例文本\",\n    \"description\": \"nmap -sV -p 443 example.com\",\n    \"tags\": [\n      \"text\"\n    ],\n    \"placeholder\": \"text\",\n    \"text\": \"示例文本\",\n    \"enabled\": false\n  }\n}\n```\n\n回给发送方：`error`、`preset_saved`\n广播给所有连接：`snapshot`\n失败时：`未配置配置目录，无法保存预设 Agent`\n\n### `delete_preset`\n\n删除一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"delete_preset\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`preset_deleted`\n广播给所有连接：`snapshot`\n\n### `set_preset_enabled`\n\n启用或禁用一个预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"set_preset_enabled\",\n  \"id\": \"id-1\",\n  \"enabled\": true\n}\n```\n\n回给发送方：`error`、`preset_saved`\n广播给所有连接：`snapshot`\n失败时：`未配置配置目录，无法修改预设 Agent`\n\n### `export_presets`\n\n把预设 Agent 导出成文件。\n\n发送：\n```json\n{\n  \"type\": \"export_presets\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`error`、`presets_export`\n失败时：`未配置配置目录，无法导出预设 Agent`\n\n### `import_presets`\n\n从导出的内容导入预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"import_presets\",\n  \"content\": \"{\\n\\t\\\"format\\\": \\\"sentinel-presets\\\",\\n\\t\\\"version\\\": 1,\\n\\t\\\"exportedAt\\\": 1763973000000,\\n\\t\\\"presets\\\": [\\n\\t\\t{\\n\\t\\t\\t\\\"id\\\": \\\"preset-1\\\",\\n\\t\\t\\t\\\"name\\\": \\\"只读侦察\\\",\\n\\t\\t\\t\\\"description\\\": \\\"只做侦察，不改动目标\\\",\\n\\t\\t\\t\\\"tags\\\": [\\n\\t\\t\\t\\t\\\"recon\\\"\\n\\t\\t\\t],\\n\\t\\t\\t\\\"placeholder\\\": \\\"\\\",\\n\\t\\t\\t\\\"text\\\": \\\"只使用只读工具：端口扫描、目录枚举、指纹识别。不执行写入、不利用漏洞。\\\",\\n\\t\\t\\t\\\"enabled\\\": true\\n\\t\\t}\\n\\t]\\n}\"\n}\n```\n\n回给发送方：`error`、`presets_imported`\n失败时：`未配置配置目录，无法导入预设 Agent`、`导入失败：文件内容不是合法的 JSON`\n\n### `list_doctrines`\n\n取指挥思路列表。\n\n发送：\n```json\n{\n  \"type\": \"list_doctrines\"\n}\n```\n\n回给发送方：`doctrines`\n\n### `save_doctrine`\n\n新建或修改一条指挥思路。\n\n发送：\n```json\n{\n  \"type\": \"save_doctrine\",\n  \"input\": {\n    \"name\": \"示例文本\",\n    \"text\": \"示例文本\",\n    \"nameHint\": \"示例文本\",\n    \"targetsHint\": \"示例文本\",\n    \"defaultCapabilities\": {\n      \"droid\": false,\n      \"ios\": false,\n      \"credentials\": true\n    }\n  }\n}\n```\n\n回给发送方：`error`、`doctrine_saved`\n失败时：`未配置配置目录，无法保存指挥思路`\n\n### `delete_doctrine`\n\n删除一条指挥思路。\n\n发送：\n```json\n{\n  \"type\": \"delete_doctrine\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`doctrine_deleted`",
 					"response": []
 				},
 				{
@@ -27614,7 +30792,7 @@
 							}
 						}
 					},
-					"description": "漏洞。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 10 种上行消息、10 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/vulns.md。\n\n### `list_vulns`\n\n按条件列出当前项目的漏洞，一次一页。页码从 1 开始，默认第 1 页；每页默认 50 条，最多 200 条。筛选、排序和分页都在数据库里做，一页只读出一页的记录。\n\n发送：\n```json\n{\n  \"type\": \"list_vulns\",\n  \"filters\": {\n    \"ids\": [\n      \"id-1\"\n    ],\n    \"status\": \"fixed\",\n    \"severity\": [\n      \"low\"\n    ],\n    \"target\": \"text\",\n    \"search\": \"text\",\n    \"dubious\": false\n  },\n  \"page\": 1,\n  \"pageSize\": 50,\n  \"withIds\": false\n}\n```\n\n回给发送方：`vulns`\n\n### `get_vuln`\n\n取一条漏洞记录的详情。\n\n发送：\n```json\n{\n  \"type\": \"get_vuln\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`、`vuln`\n失败时：`该漏洞记录不存在（可能属于其他项目，或已被删除）`\n\n### `update_vuln`\n\n复核一条漏洞：确认、改等级、改 CVSS、标误报、写备注。回收站里的记录不能复核，要先恢复。\n\n发送：\n```json\n{\n  \"type\": \"update_vuln\",\n  \"id\": \"id-1\",\n  \"patch\": {\n    \"status\": \"fixed\",\n    \"severity\": \"low\",\n    \"cvss\": 2,\n    \"note\": \"示例文本\"\n  }\n}\n```\n\n回给发送方：`vuln_result`、`vuln`\n广播给所有连接：`vulns_changed`\n\n### `retry_vuln_review`\n\n让评审模型重新评审一条漏洞。\n\n发送：\n```json\n{\n  \"type\": \"retry_vuln_review\",\n  \"id\": \"id-1\",\n  \"force\": false\n}\n```\n\n回给发送方：`error`、`vuln_review_result`\n失败时：`未配置配置目录，无法评审`\n\n### `review_confirmed_vulns`\n\n让评审模型重新处理当前项目全部在册的 `confirmed` 漏洞，不受列表筛选与分页影响；已在队列中或运行中的不重复入队，误报、已修复和回收站记录不进入此次批量操作。\n\n发送：\n```json\n{\n  \"type\": \"review_confirmed_vulns\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`vulns_changed`\n失败时：`未配置配置目录，无法评审`\n\n### `preview_vuln_delete`\n\n预览一次删除会影响什么。请求带 `purge` 时，统计的是把这些记录从回收站里彻底删除；否则统计的是把它们移入回收站。\n\n发送：\n```json\n{\n  \"type\": \"preview_vuln_delete\",\n  \"ids\": [\n    \"id-1\"\n  ],\n  \"purge\": false\n}\n```\n\n回给发送方：`vuln_delete_preview`\n\n### `delete_vulns`\n\n把若干条漏洞移入回收站。\n\n发送：\n```json\n{\n  \"type\": \"delete_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_deleted`\n广播给所有连接：`vulns_changed`\n\n### `restore_vulns`\n\n把若干条漏洞从回收站恢复。\n\n发送：\n```json\n{\n  \"type\": \"restore_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_restored`\n广播给所有连接：`vulns_changed`\n\n### `purge_vulns`\n\n把若干条已在回收站里的漏洞彻底删除。\n\n发送：\n```json\n{\n  \"type\": \"purge_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_purged`\n广播给所有连接：`vulns_changed`\n\n### `export_vulns`\n\n把当前筛选出的漏洞导出成 Markdown 报告，包含已保存的完整 POC 内容。\n\n发送：\n```json\n{\n  \"type\": \"export_vulns\",\n  \"filters\": {\n    \"ids\": [\n      \"id-1\"\n    ],\n    \"status\": \"fixed\",\n    \"severity\": [\n      \"low\"\n    ],\n    \"target\": \"text\",\n    \"search\": \"text\",\n    \"dubious\": false\n  }\n}\n```\n\n回给发送方：`vulns_export`",
+					"description": "漏洞。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 11 种上行消息、11 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/vulns.md。\n\n### `list_vulns`\n\n按条件列出当前项目的漏洞，一次一页。页码从 1 开始，默认第 1 页；每页默认 50 条，最多 200 条。筛选、排序和分页都在数据库里做，一页只读出一页的记录。\n\n发送：\n```json\n{\n  \"type\": \"list_vulns\",\n  \"filters\": {\n    \"ids\": [\n      \"id-1\"\n    ],\n    \"status\": \"fixed\",\n    \"severity\": [\n      \"low\"\n    ],\n    \"target\": \"text\",\n    \"search\": \"text\",\n    \"dubious\": false\n  },\n  \"page\": 1,\n  \"pageSize\": 50,\n  \"withIds\": false\n}\n```\n\n回给发送方：`vulns`\n\n### `get_vuln`\n\n取一条漏洞记录的详情。\n\n发送：\n```json\n{\n  \"type\": \"get_vuln\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`、`vuln`\n失败时：`该漏洞记录不存在（可能属于其他项目，或已被删除）`\n\n### `update_vuln`\n\n复核一条漏洞：确认、改等级、改 CVSS、标误报、写备注。回收站里的记录不能复核，要先恢复。\n\n发送：\n```json\n{\n  \"type\": \"update_vuln\",\n  \"id\": \"id-1\",\n  \"patch\": {\n    \"status\": \"fixed\",\n    \"severity\": \"low\",\n    \"cvss\": 2,\n    \"note\": \"示例文本\"\n  }\n}\n```\n\n回给发送方：`vuln_result`、`vuln`\n广播给所有连接：`vulns_changed`\n\n### `retry_vuln_review`\n\n让评审模型重新评审一条漏洞。\n\n发送：\n```json\n{\n  \"type\": \"retry_vuln_review\",\n  \"id\": \"id-1\",\n  \"force\": false\n}\n```\n\n回给发送方：`error`、`vuln_review_result`\n失败时：`未配置配置目录，无法评审`\n\n### `review_confirmed_vulns`\n\n让评审模型重新处理当前项目全部在册的 `confirmed` 漏洞，不受列表筛选与分页影响；已在队列中或运行中的不重复入队，误报、已修复和回收站记录不进入此次批量操作。\n\n发送：\n```json\n{\n  \"type\": \"review_confirmed_vulns\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`vulns_changed`\n失败时：`未配置配置目录，无法评审`\n\n### `retest_vulns`\n\n对选中的漏洞发起复测：服务端在当前项目下开启一个新对话，把这些漏洞交给 Agent 逐条复测。\n\n发送：\n```json\n{\n  \"type\": \"retest_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`error`、`vuln_retest_started`\n广播给所有连接：`vulns_changed`\n失败时：`请先创建或选择一个项目`、`没有可以复测的漏洞记录（可能已被删除、移入回收站，或属于其他项目）`、`复测对话创建失败`\n\n### `preview_vuln_delete`\n\n预览一次删除会影响什么。请求带 `purge` 时，统计的是把这些记录从回收站里彻底删除；否则统计的是把它们移入回收站。\n\n发送：\n```json\n{\n  \"type\": \"preview_vuln_delete\",\n  \"ids\": [\n    \"id-1\"\n  ],\n  \"purge\": false\n}\n```\n\n回给发送方：`vuln_delete_preview`\n\n### `delete_vulns`\n\n把若干条漏洞移入回收站。\n\n发送：\n```json\n{\n  \"type\": \"delete_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_deleted`\n广播给所有连接：`vulns_changed`\n\n### `restore_vulns`\n\n把若干条漏洞从回收站恢复。\n\n发送：\n```json\n{\n  \"type\": \"restore_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_restored`\n广播给所有连接：`vulns_changed`\n\n### `purge_vulns`\n\n把若干条已在回收站里的漏洞彻底删除。\n\n发送：\n```json\n{\n  \"type\": \"purge_vulns\",\n  \"ids\": [\n    \"id-1\"\n  ]\n}\n```\n\n回给发送方：`vulns_purged`\n广播给所有连接：`vulns_changed`\n\n### `export_vulns`\n\n把当前筛选出的漏洞导出成 Markdown 报告，包含已保存的完整 POC 内容。\n\n发送：\n```json\n{\n  \"type\": \"export_vulns\",\n  \"filters\": {\n    \"ids\": [\n      \"id-1\"\n    ],\n    \"status\": \"fixed\",\n    \"severity\": [\n      \"low\"\n    ],\n    \"target\": \"text\",\n    \"search\": \"text\",\n    \"dubious\": false\n  }\n}\n```\n\n回给发送方：`vulns_export`",
 					"response": []
 				},
 				{
@@ -27838,7 +31016,7 @@
 							}
 						}
 					},
-					"description": "工程模式。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 19 种上行消息、7 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/engine.md。\n\n### `list_engines`\n\n取工程列表。\n\n发送：\n```json\n{\n  \"type\": \"list_engines\"\n}\n```\n\n回给发送方：`engines`\n\n### `engine_create`\n\n新建一个工程。每份总报告都按一个模板撰写，没有「不用模板」的取值，也没有默认模板：`input.reportTemplateId` 必填，指定总报告所用的模板，可以是 `/api/reports/templates` 里的 Markdown 模板，也可以是 `/api/reports/html-templates` 里的 HTML 模板。模板属于哪一类，总报告就是哪一类：Markdown 文档，或由 HTML 模板排版的网页。工程创建时把这份模板冻结在自己身上。不传 `reportTemplateId` 回 `请选择报告类型和模板`。\n\n发送：\n```json\n{\n  \"type\": \"engine_create\",\n  \"input\": {\n    \"recordWorkLinks\": false,\n    \"name\": \"示例文本\",\n    \"reportTemplateId\": \"id-1\",\n    \"targets\": \"text\",\n    \"doctrines\": [\n      \"text\"\n    ],\n    \"presetIds\": [\n      \"preset-1\"\n    ],\n    \"presetOptional\": false,\n    \"limits\": {\n      \"concurrency\": 2,\n      \"roundLimit\": 3,\n      \"tokenLimit\": 3,\n      \"timeLimitMin\": 3,\n      \"maxRetries\": 100\n    },\n    \"gateMode\": \"ai\",\n    \"schedule\": {\n      \"timezone\": \"text\",\n      \"startAt\": 1763973000000,\n      \"pauseAt\": 1763973000000,\n      \"resumeAt\": 1763973000000,\n      \"deadlineAt\": 1763973000000,\n      \"repeatDaily\": false\n    }\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`environment`、`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`\n\n### `engine_set_gate_mode`\n\n设置一个工程的命令门模式。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_gate_mode\",\n  \"id\": \"id-1\",\n  \"gateMode\": \"ai\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`、`有任务正在运行或排队，请先暂停工程并等任务结束再修改`、`未配置守门模型：请在 设置 → 模型 给「守门模型」选一条模型（或让它跟随主模型）后再选「AI 裁判」`\n\n### `engine_set_presets`\n\n设置一个工程的指挥官可以使用的预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_presets\",\n  \"id\": \"id-1\",\n  \"presetIds\": [\n    \"preset-1\"\n  ]\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`\n\n### `engine_set_preset_optional`\n\n设置工程派发任务时是否必须指定预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_preset_optional\",\n  \"id\": \"id-1\",\n  \"optional\": true\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`\n\n### `engine_set_report_template`\n\n更换工程总报告所用的模板。模板属于哪一类，总报告就是哪一类：换成 Markdown 模板，总报告是一份 Markdown 文档；换成 HTML 模板，总报告是由它排版的网页，它要求的章节和由 Agent 上报的字段会写进指挥官的指令。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_report_template\",\n  \"id\": \"id-1\",\n  \"templateId\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`、`engine_update`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`、`运行中或已结束的工程不能更换报告模板`、`报告模板不存在或已删除，请重新选择。`\n\n### `engine_pause`\n\n暂停一个工程：从此不再派发，正在运行的任务停下。\n\n发送：\n```json\n{\n  \"type\": \"engine_pause\",\n  \"id\": \"id-1\"\n}\n```\n\n失败时：`工程不存在`、`只有运行中的工程才能暂停`\n\n### `engine_resume`\n\n继续一个已暂停的工程，并把暂停打断的工作放回去。\n\n发送：\n```json\n{\n  \"type\": \"engine_resume\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n失败时：`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程不存在`、`只有已暂停的工程才能继续`、`工程还没有报告模板：请先选择报告类型和模板`\n\n### `engine_abort`\n\n中止一个工程。\n\n发送：\n```json\n{\n  \"type\": \"engine_abort\",\n  \"id\": \"id-1\"\n}\n```\n\n失败时：`工程不存在`\n\n### `engine_set_schedule`\n\n为一个工程设置定时计划。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_schedule\",\n  \"id\": \"id-1\",\n  \"schedule\": {\n    \"timezone\": \"text\",\n    \"startAt\": 1763973000000,\n    \"pauseAt\": 1763973000000,\n    \"resumeAt\": 1763973000000,\n    \"deadlineAt\": 1763973000000,\n    \"repeatDaily\": false\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`工程不存在`、`只有尚未启动的计划工程才能修改计划；运行中的工程请先停用计划`、`定时计划无效`、`计划时区无效，请重新打开页面后再试`、`开始时间必须晚于当前时间`、`暂停时间和恢复时间必须同时填写，或同时留空`、`暂停时间必须晚于开始时间`、`恢复时间必须晚于暂停时间`、`最晚停止时间必须晚于最后一次计划动作`\n\n### `engine_cancel_schedule`\n\n取消一个工程的定时计划。\n\n发送：\n```json\n{\n  \"type\": \"engine_cancel_schedule\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`工程不存在`、`该工程没有生效中的定时计划`\n\n### `engine_delete`\n\n删除一个工程。\n\n发送：\n```json\n{\n  \"type\": \"engine_delete\",\n  \"id\": \"id-1\"\n}\n```\n\n广播给所有连接：`engines`\n失败时：`工程不存在`\n\n### `engine_add_targets`\n\n给一个工程追加目标。\n\n发送：\n```json\n{\n  \"type\": \"engine_add_targets\",\n  \"id\": \"id-1\",\n  \"targets\": \"text\"\n}\n```\n\n失败时：`工程不存在`、`追加的目标列表为空`\n\n### `engine_steer_commander`\n\n给工程的指挥官追加指令。\n\n发送：\n```json\n{\n  \"type\": \"engine_steer_commander\",\n  \"id\": \"id-1\",\n  \"text\": \"示例文本\"\n}\n```\n\n回给发送方：`error`\n失败时：`工程不存在`、`消息不能为空`、`只有运行中或已完成的工程可以和指挥官对话`、`指挥官模型未配置：请先在「设置 → 模型」配置端点，或在工程页配置指挥官专用端点`\n\n### `engine_abort_task`\n\n中止工程里的一个任务。`queued`、`running` 和 `paused` 的任务都可以：\n\n发送：\n```json\n{\n  \"type\": \"engine_abort_task\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`error`\n失败时：`任务 {id} 不存在（可能已完成、已删除或 id 有误）`\n\n### `engine_task_events`\n\n取一个任务的事件记录。\n\n发送：\n```json\n{\n  \"type\": \"engine_task_events\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`engine_task_events`\n\n### `engine_commander_events`\n\n取工程指挥官的事件记录。\n\n发送：\n```json\n{\n  \"type\": \"engine_commander_events\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`engine_commander_events`\n\n### `engine_open_task_session`\n\n打开一个任务对应的会话。\n\n发送：\n```json\n{\n  \"type\": \"engine_open_task_session\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`snapshot`、`sessions`、`session_event`\n失败时：`该任务没有会话（可能尚未启动或已被删除）`、`任务所属工程不存在`、`该任务的会话文件不存在（可能已被删除）`、`工程所属项目「{project}」已不存在，无法继续执行`\n\n### `engine_report_snapshot`\n\n取工程的报告快照。\n\n发送：\n```json\n{\n  \"type\": \"engine_report_snapshot\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`engine_report`\n失败时：`工程不存在`",
+					"description": "工程模式。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 19 种上行消息、7 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/engine.md。\n\n### `list_engines`\n\n取工程列表。\n\n发送：\n```json\n{\n  \"type\": \"list_engines\"\n}\n```\n\n回给发送方：`engines`\n\n### `engine_create`\n\n新建一个工程。每份总报告都按一个模板撰写，没有「不用模板」的取值，也没有默认模板：`input.reportTemplateId` 必填，指定总报告所用的模板，可以是 `/api/reports/templates` 里的 Markdown 模板，也可以是 `/api/reports/html-templates` 里的 HTML 模板。模板属于哪一类，总报告就是哪一类：Markdown 文档，或由 HTML 模板排版的网页。工程创建时把这份模板冻结在自己身上。不传 `reportTemplateId` 回 `请选择报告类型和模板`。`input.supervision` 是创建时选的工程监督：省略或 `null` 表示不开启，开启时该工程的任务会话和跨任务观察器从一开始就按它工作；之后用 `engine_supervision_set` 随时改。监督功能在「设置 → 模型」里被关闭时，带开启的 `supervision` 创建会被拒绝。`input.capabilities` 是创建时选的工具能力：这个工程的任务会话可以挂载安卓工具集、iOS 工具集和凭据工具。省略的开关按关处理，这也是这些开关出现之前所有工程的行为。任务会话自己不能切换这三项，只有普通对话里的开关可以。三个值必须是布尔值，否则回 `工程能力开关格式错误`。\n\n发送：\n```json\n{\n  \"type\": \"engine_create\",\n  \"input\": {\n    \"recordWorkLinks\": false,\n    \"name\": \"示例文本\",\n    \"reportTemplateId\": \"id-1\",\n    \"targets\": \"text\",\n    \"doctrines\": [\n      \"text\"\n    ],\n    \"presetIds\": [\n      \"preset-1\"\n    ],\n    \"presetOptional\": false,\n    \"limits\": {\n      \"concurrency\": 2,\n      \"roundLimit\": 3,\n      \"tokenLimit\": 3,\n      \"timeLimitMin\": 3,\n      \"maxRetries\": 100\n    },\n    \"gateMode\": \"ai\",\n    \"capabilities\": {\n      \"droid\": false,\n      \"ios\": false,\n      \"credentials\": true\n    },\n    \"schedule\": {\n      \"timezone\": \"text\",\n      \"startAt\": 1763973000000,\n      \"pauseAt\": 1763973000000,\n      \"resumeAt\": 1763973000000,\n      \"deadlineAt\": 1763973000000,\n      \"repeatDaily\": false\n    },\n    \"supervision\": {\n      \"enabled\": true,\n      \"mode\": \"intervene\",\n      \"delivery\": \"auto\",\n      \"strategies\": [\n        {\n          \"strategy\": \"steady\",\n          \"customStrategyId\": null\n        }\n      ],\n      \"note\": \"示例文本\"\n    }\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`environment`、`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`监督功能已在 设置 → 模型 中关闭`、`工程能力开关格式错误`\n\n### `engine_set_gate_mode`\n\n设置一个工程的命令门模式。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_gate_mode\",\n  \"id\": \"id-1\",\n  \"gateMode\": \"ai\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`、`有任务正在运行或排队，请先暂停工程并等任务结束再修改`、`未配置守门模型：请在 设置 → 模型 给「守门模型」选一条模型（或让它跟随主模型）后再选「AI 裁判」`\n\n### `engine_set_presets`\n\n设置一个工程的指挥官可以使用的预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_presets\",\n  \"id\": \"id-1\",\n  \"presetIds\": [\n    \"preset-1\"\n  ]\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`\n\n### `engine_set_preset_optional`\n\n设置工程派发任务时是否必须指定预设 Agent。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_preset_optional\",\n  \"id\": \"id-1\",\n  \"optional\": true\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`\n\n### `engine_set_report_template`\n\n更换工程总报告所用的模板。模板属于哪一类，总报告就是哪一类：换成 Markdown 模板，总报告是一份 Markdown 文档；换成 HTML 模板，总报告是由它排版的网页，它要求的章节和由 Agent 上报的字段会写进指挥官的指令。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_report_template\",\n  \"id\": \"id-1\",\n  \"templateId\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`、`engine_update`\n失败时：`未配置配置目录，无法使用工程模式`、`工程不存在`、`运行中或已结束的工程不能更换报告模板`、`报告模板不存在或已删除，请重新选择。`\n\n### `engine_pause`\n\n暂停一个工程：从此不再派发，正在运行的任务停下。\n\n发送：\n```json\n{\n  \"type\": \"engine_pause\",\n  \"id\": \"id-1\"\n}\n```\n\n失败时：`工程不存在`、`只有运行中的工程才能暂停`\n\n### `engine_resume`\n\n继续一个已暂停的工程，并把暂停打断的工作放回去。\n\n发送：\n```json\n{\n  \"type\": \"engine_resume\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n失败时：`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程不存在`、`只有已暂停的工程才能继续`、`工程还没有报告模板：请先选择报告类型和模板`\n\n### `engine_abort`\n\n中止一个工程。若工程已完成，仅取消仍在进行的指挥官对话或追加工作的环境检查，保留完成态及历史报告；后续仍可发送新消息。\n\n发送：\n```json\n{\n  \"type\": \"engine_abort\",\n  \"id\": \"id-1\"\n}\n```\n\n失败时：`工程不存在`\n\n### `engine_set_schedule`\n\n为一个工程设置定时计划。\n\n发送：\n```json\n{\n  \"type\": \"engine_set_schedule\",\n  \"id\": \"id-1\",\n  \"schedule\": {\n    \"timezone\": \"text\",\n    \"startAt\": 1763973000000,\n    \"pauseAt\": 1763973000000,\n    \"resumeAt\": 1763973000000,\n    \"deadlineAt\": 1763973000000,\n    \"repeatDaily\": false\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`工程不存在`、`只有尚未启动的计划工程才能修改计划；运行中的工程请先停用计划`、`定时计划无效`、`计划时区无效，请重新打开页面后再试`、`开始时间必须晚于当前时间`、`暂停时间和恢复时间必须同时填写，或同时留空`、`暂停时间必须晚于开始时间`、`恢复时间必须晚于暂停时间`、`最晚停止时间必须晚于最后一次计划动作`\n\n### `engine_cancel_schedule`\n\n取消一个工程的定时计划。\n\n发送：\n```json\n{\n  \"type\": \"engine_cancel_schedule\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`\n失败时：`工程不存在`、`该工程没有生效中的定时计划`\n\n### `engine_delete`\n\n删除一个工程。\n\n发送：\n```json\n{\n  \"type\": \"engine_delete\",\n  \"id\": \"id-1\"\n}\n```\n\n广播给所有连接：`engines`\n失败时：`工程不存在`\n\n### `engine_add_targets`\n\n给一个工程追加目标。\n\n发送：\n```json\n{\n  \"type\": \"engine_add_targets\",\n  \"id\": \"id-1\",\n  \"targets\": \"text\"\n}\n```\n\n失败时：`工程不存在`、`追加的目标列表为空`\n\n### `engine_steer_commander`\n\n给工程的指挥官追加指令或提问。运行中和已完成的工程使用同一份持久化指挥官会话，重启后继续保留上下文。只有历史记录而没有会话文件的旧工程，以总报告、任务看板和可见对话记录补充上下文。\n\n发送：\n```json\n{\n  \"type\": \"engine_steer_commander\",\n  \"id\": \"id-1\",\n  \"text\": \"示例文本\"\n}\n```\n\n回给发送方：`error`\n失败时：`工程不存在`、`消息不能为空`、`只有运行中或已完成的工程可以和指挥官对话`、`指挥官模型未配置：请先在「设置 → 模型」配置端点，或在工程页配置指挥官专用端点`\n\n### `engine_abort_task`\n\n中止工程里的一个任务。`queued`、`running` 和 `paused` 的任务都可以：\n\n发送：\n```json\n{\n  \"type\": \"engine_abort_task\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`error`\n失败时：`任务 {id} 不存在（可能已完成、已删除或 id 有误）`\n\n### `engine_task_events`\n\n取一个任务的事件记录。\n\n发送：\n```json\n{\n  \"type\": \"engine_task_events\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`engine_task_events`\n\n### `engine_commander_events`\n\n取工程指挥官的事件记录。\n\n发送：\n```json\n{\n  \"type\": \"engine_commander_events\",\n  \"id\": \"id-1\"\n}\n```\n\n回给发送方：`engine_commander_events`\n\n### `engine_open_task_session`\n\n打开一个任务对应的会话。\n\n发送：\n```json\n{\n  \"type\": \"engine_open_task_session\",\n  \"taskId\": \"task-1\"\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`snapshot`、`sessions`、`session_event`\n失败时：`该任务没有会话（可能尚未启动或已被删除）`、`任务所属工程不存在`、`该任务的会话文件不存在（可能已被删除）`、`工程所属项目「{project}」已不存在，无法继续执行`\n\n### `engine_report_snapshot`\n\n不传 `version` 时取当前进度快照；传正整数 `version` 时取已归档的该版本总报告。版本列表来自 `engine.reportVersions`，按版本升序，不包含历史正文。最新总报告仍由 `engine.report` 提供，恢复执行期间保留上一次完成的报告。\n\n发送：\n```json\n{\n  \"type\": \"engine_report_snapshot\",\n  \"id\": \"id-1\",\n  \"version\": 1\n}\n```\n\n回给发送方：`engine_report`\n失败时：`工程不存在`、`报告版本不存在`",
 					"response": []
 				},
 				{
@@ -27894,7 +31072,7 @@
 							}
 						}
 					},
-					"description": "监督。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 11 种上行消息、9 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/supervisor.md。\n\n### `supervisor_arm`\n\n为当前会话开启监督。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_arm\",\n  \"mode\": \"observe\",\n  \"delivery\": \"confirm\",\n  \"strategy\": \"steady\",\n  \"strategies\": [\n    {\n      \"strategy\": \"steady\",\n      \"customStrategyId\": \"custom-strategy-1\"\n    }\n  ],\n  \"note\": \"示例文本\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`、`工程任务的会话不能单独开启监督`、`监督功能已在 设置 → 模型 中关闭`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止；请在新对话重新开启`、`监督只能在开始对话前开启`\n\n### `supervisor_stop`\n\n停止当前会话的监督。停止之后不能恢复。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_stop\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n\n### `supervisor_set_mode`\n\n设置监督的介入模式：只观察，或者提建议。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_set_mode\",\n  \"mode\": \"observe\",\n  \"delivery\": \"confirm\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`\n\n### `supervisor_set_strategy`\n\n设置监督使用的策略。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_set_strategy\",\n  \"strategy\": \"steady\",\n  \"strategies\": [\n    {\n      \"strategy\": \"steady\",\n      \"customStrategyId\": \"custom-strategy-1\"\n    }\n  ],\n  \"note\": \"示例文本\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止`\n\n### `supervisor_run_now`\n\n立即做一次监督分析。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_run_now\"\n}\n```\n\n失败时：`会话尚未就绪，请重新选择项目`、`对话开始后才能分析`、`监督分析正在进行`、`还没有可分析的调用`\n\n### `supervisor_call_output`\n\n取监督记录里一次工具调用的输出。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_call_output\",\n  \"callId\": \"call-1\"\n}\n```\n\n回给发送方：`supervisor_call_output`\n失败时：`会话尚未就绪，请重新选择项目`、`这次调用的完整输出已不在当前会话文件中`\n\n### `supervisor_audit`\n\n分页查询监督审计。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_audit\",\n  \"page\": 1,\n  \"pageSize\": 50,\n  \"search\": \"text\",\n  \"mode\": \"observe\",\n  \"progress\": \"advancing\",\n  \"strategy\": \"steady\"\n}\n```\n\n回给发送方：`supervisor_audit`\n\n### `supervisor_detail`\n\n取一个监督片段的详情。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_detail\",\n  \"sessionId\": \"session-1\"\n}\n```\n\n回给发送方：`error`、`supervisor_detail`\n失败时：`监督记录不存在`\n\n### `supervisor_advice_action`\n\n对一条监督建议作出处理：发给 Agent，或者忽略。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_advice_action\",\n  \"id\": \"id-1\",\n  \"action\": \"ignore\"\n}\n```\n\n广播给所有连接：`supervisor_advice`\n失败时：`会话尚未就绪，请重新选择项目`、`监督建议不存在`、`这条建议已被忽略`\n\n### `save_supervisor_config`\n\n保存监督的全局配置。\n\n发送：\n```json\n{\n  \"type\": \"save_supervisor_config\",\n  \"config\": {\n    \"enabled\": true,\n    \"batchToolCalls\": 2,\n    \"duplicateThreshold\": 2,\n    \"noProgressCalls\": 2,\n    \"errorStreak\": 2,\n    \"longToolCallMs\": 1250,\n    \"timeoutMs\": 1250,\n    \"redactSecrets\": true,\n    \"defaultStrategy\": \"steady\",\n    \"defaultStrategies\": [\n      {\n        \"strategy\": \"steady\",\n        \"customStrategyId\": \"custom-strategy-1\"\n      }\n    ],\n    \"customStrategies\": [\n      {\n        \"id\": \"id-1\",\n        \"name\": \"示例文本\",\n        \"base\": \"steady\",\n        \"description\": \"nmap -sV -p 443 example.com\",\n        \"instructions\": \"text\",\n        \"createdAt\": 1763973000000,\n        \"updatedAt\": 1763973000000\n      }\n    ],\n    \"defaultCustomStrategyId\": \"default-custom-strategy-1\"\n  }\n}\n```\n\n广播给所有连接：`supervisor_config`、`snapshot`\n\n### `test_supervisor`\n\n测试监督模型的连接。\n\n发送：\n```json\n{\n  \"type\": \"test_supervisor\"\n}\n```\n\n回给发送方：`supervisor_test_result`",
+					"description": "监督。地址 `{{wsHost}}/ws`，先看「连接说明」。\n\n这个域有 15 种上行消息、11 种下行消息。下面是每种上行消息的样例，复制一条发送；\n它会回什么、会广播什么、失败时回什么，在 docs/contract/websocket/supervisor.md。\n\n### `supervisor_arm`\n\n为当前会话开启监督。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_arm\",\n  \"mode\": \"observe\",\n  \"delivery\": \"confirm\",\n  \"strategy\": \"steady\",\n  \"strategies\": [\n    {\n      \"strategy\": \"steady\",\n      \"customStrategyId\": \"custom-strategy-1\"\n    }\n  ],\n  \"note\": \"示例文本\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`、`工程任务的会话不能单独开启监督`、`监督功能已在 设置 → 模型 中关闭`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止；请在新对话重新开启`、`监督只能在开始对话前开启`\n\n### `supervisor_stop`\n\n停止当前会话的监督。停止之后不能恢复。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_stop\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n\n### `supervisor_set_mode`\n\n设置监督的介入模式：只观察，或者提建议。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_set_mode\",\n  \"mode\": \"observe\",\n  \"delivery\": \"confirm\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`\n\n### `supervisor_set_strategy`\n\n设置监督使用的策略。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_set_strategy\",\n  \"strategy\": \"steady\",\n  \"strategies\": [\n    {\n      \"strategy\": \"steady\",\n      \"customStrategyId\": \"custom-strategy-1\"\n    }\n  ],\n  \"note\": \"示例文本\"\n}\n```\n\n广播给所有连接：`supervisor_state`\n失败时：`会话尚未就绪，请重新选择项目`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止`\n\n### `supervisor_run_now`\n\n立即做一次监督分析。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_run_now\"\n}\n```\n\n失败时：`会话尚未就绪，请重新选择项目`、`对话开始后才能分析`、`监督分析正在进行`、`还没有可分析的调用`\n\n### `supervisor_call_output`\n\n取监督记录里一次工具调用的输出。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_call_output\",\n  \"callId\": \"call-1\"\n}\n```\n\n回给发送方：`supervisor_call_output`\n失败时：`会话尚未就绪，请重新选择项目`、`这次调用的完整输出已不在当前会话文件中`\n\n### `supervisor_audit`\n\n分页查询监督审计。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_audit\",\n  \"page\": 1,\n  \"pageSize\": 50,\n  \"engineId\": \"engine-1\",\n  \"taskId\": \"task-1\",\n  \"search\": \"text\",\n  \"mode\": \"observe\",\n  \"progress\": \"advancing\",\n  \"strategy\": \"steady\"\n}\n```\n\n回给发送方：`supervisor_audit`\n\n### `supervisor_detail`\n\n取一个监督片段的详情。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_detail\",\n  \"sessionId\": \"session-1\"\n}\n```\n\n回给发送方：`error`、`supervisor_detail`\n失败时：`监督记录不存在`\n\n### `supervisor_advice_action`\n\n对一条监督建议作出处理：发给 Agent，或者忽略。\n\n发送：\n```json\n{\n  \"type\": \"supervisor_advice_action\",\n  \"id\": \"id-1\",\n  \"action\": \"ignore\"\n}\n```\n\n广播给所有连接：`supervisor_advice`\n失败时：`会话尚未就绪，请重新选择项目`、`监督建议不存在`、`这条建议已被忽略`\n\n### `save_supervisor_config`\n\n保存监督的全局配置。\n\n发送：\n```json\n{\n  \"type\": \"save_supervisor_config\",\n  \"config\": {\n    \"enabled\": true,\n    \"batchToolCalls\": 2,\n    \"duplicateThreshold\": 2,\n    \"noProgressCalls\": 2,\n    \"errorStreak\": 2,\n    \"longToolCallMs\": 1250,\n    \"timeoutMs\": 1250,\n    \"redactSecrets\": true,\n    \"engineTaskEpisodesPerHour\": 60,\n    \"engineAnalysesPerHour\": 6,\n    \"defaultStrategy\": \"steady\",\n    \"defaultStrategies\": [\n      {\n        \"strategy\": \"steady\",\n        \"customStrategyId\": \"custom-strategy-1\"\n      }\n    ],\n    \"customStrategies\": [\n      {\n        \"id\": \"id-1\",\n        \"name\": \"示例文本\",\n        \"base\": \"steady\",\n        \"description\": \"nmap -sV -p 443 example.com\",\n        \"instructions\": \"text\",\n        \"createdAt\": 1763973000000,\n        \"updatedAt\": 1763973000000\n      }\n    ],\n    \"defaultCustomStrategyId\": \"default-custom-strategy-1\"\n  }\n}\n```\n\n广播给所有连接：`supervisor_config`、`snapshot`\n\n### `test_supervisor`\n\n测试监督模型的连接。\n\n发送：\n```json\n{\n  \"type\": \"test_supervisor\"\n}\n```\n\n回给发送方：`supervisor_test_result`\n\n### `engine_supervision_set`\n\n开启、关闭或修改一个工程的监督。开启时该工程所有正在运行的任务会话立即开始采集，之后派发的任务自动挂上；关闭时它们停止采集，跨任务观察器进入空闲。`supervision` 为 null 表示关闭。\n\n发送：\n```json\n{\n  \"type\": \"engine_supervision_set\",\n  \"engineId\": \"engine-1\",\n  \"supervision\": {\n    \"enabled\": true,\n    \"mode\": \"intervene\",\n    \"delivery\": \"auto\",\n    \"strategies\": [\n      {\n        \"strategy\": \"steady\",\n        \"customStrategyId\": null\n      }\n    ],\n    \"note\": \"示例文本\"\n  }\n}\n```\n\n回给发送方：`error`\n广播给所有连接：`engines`、`engine_supervision`\n失败时：`工程不存在`、`监督功能已在 设置 → 模型 中关闭`、`未配置配置目录，无法使用工程模式`\n\n### `engine_supervision_run_now`\n\n立即对整个工程做一次跨任务分析，不受定时器与每小时预算限制。\n\n发送：\n```json\n{\n  \"type\": \"engine_supervision_run_now\",\n  \"engineId\": \"engine-1\"\n}\n```\n\n广播给所有连接：`engine_supervision`\n失败时：`这个工程没有开启监督`\n\n### `engine_supervision_state`\n\n取所有工程的监督视图。\n\n发送：\n```json\n{\n  \"type\": \"engine_supervision_state\"\n}\n```\n\n回给发送方：`engine_supervision_list`\n\n### `engine_supervision_advice_action`\n\n处理一条等待确认的工程级建议：发给指挥官或任务，或者忽略。\n\n发送：\n```json\n{\n  \"type\": \"engine_supervision_advice_action\",\n  \"engineId\": \"engine-1\",\n  \"id\": \"id-1\",\n  \"action\": \"send\"\n}\n```\n\n广播给所有连接：`engine_supervision`\n失败时：`监督建议不存在`、`这条建议已处理`",
 					"response": []
 				}
 			],

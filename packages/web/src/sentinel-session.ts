@@ -27,7 +27,7 @@ import {
 	createReadTool,
 	createToolSearchExtension,
 	createWriteTool,
-	DefaultResourceLoader,
+	type DefaultResourceLoader,
 	type ExtensionFactory,
 	getAgentDir,
 	getDefaultSessionDir,
@@ -39,7 +39,7 @@ import {
 	SessionManager,
 	type SessionStats,
 	type SessionTreeNode,
-	SettingsManager,
+	type SettingsManager,
 	type ThinkingLevel,
 	type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
@@ -78,6 +78,7 @@ import { type AssetQueryReport, type AssetToolContext, createAssetTools, writeAs
 import { createCaptureTools, DROID_CAPTURE_TOOL_NAMES, HTTP_EVIDENCE_TOOL_NAMES } from "./capture-tool.ts";
 import { CaptureStore, capturesDbPath } from "./captures.ts";
 import { readContainerNetwork } from "./container-network.ts";
+import { recordConsoleFileWrite } from "./container-security.ts";
 import { CredentialStore } from "./credential-store.ts";
 import { CREDENTIAL_TOOL_NAMES, createCredentialTools, SessionCredentialAccess } from "./credential-tool.ts";
 import { parseCredentialRefs } from "./credentials.ts";
@@ -234,6 +235,8 @@ import type {
 	SentinelBuiltinModelDefaults,
 	SentinelBuiltinModelPreset,
 	SentinelEngine,
+	SentinelEngineCapabilities,
+	SentinelEngineSupervision,
 	SentinelFileEntry,
 	SentinelFilePreview,
 	SentinelForkPoint,
@@ -320,6 +323,8 @@ import {
 	SESSION_REPORT_TEMPLATE_CUSTOM_TYPE,
 	SESSION_REPORTS_CUSTOM_TYPE,
 } from "./session-reports.ts";
+import { createConsoleSessionResources } from "./session-resources.ts";
+import { readSessionRetest, SESSION_RETEST_CUSTOM_TYPE } from "./session-retest.ts";
 import {
 	readSessionStatus,
 	SESSION_STATUS_CUSTOM_TYPE,
@@ -341,6 +346,7 @@ import { createToolAuditExtension } from "./tool-audit.ts";
 import { createToolGateExtension, type ToolGateContext } from "./tool-gate.ts";
 import { createToolWorkflowExtension } from "./tool-workflow.ts";
 import { branchTranscript, branchUserMessages, messageText, withSystemPrompt } from "./transcript.ts";
+import { buildRetestPrompt, retestSessionName, retestStartedText } from "./vuln-retest.ts";
 import { createVulnerabilityTools, evidencePathsToContainer } from "./vuln-tool.ts";
 import { DEFAULT_VULN_PAGE_SIZE, emptyVulnStats, VulnerabilityStore, vulnerabilityDbPath } from "./vulnerabilities.ts";
 import { buildVulnReport } from "./vulnerability-markdown.ts";
@@ -519,6 +525,9 @@ interface ManagedSession {
 	 * engine's worker — not by the console's goal bar.
 	 */
 	taskSession?: boolean;
+	/** Engineering provenance of a task session; absent for a conversation. */
+	engineId?: string;
+	taskId?: string;
 	/** The worker finished; retain only while the operator is viewing it. */
 	taskReleased?: boolean;
 	taskReleasePending?: boolean;
@@ -552,6 +561,11 @@ interface ManagedSession {
 export interface TaskSessionOptions {
 	/** Granted by persisted engine submission, never by a model tool argument. */
 	credentials?: { scope: "project" };
+	/**
+	 * What the run's workers may mount, chosen when the engine was created. A
+	 * worker cannot change these: the conversation switches refuse a task session.
+	 */
+	capabilities?: SentinelEngineCapabilities;
 	/** The engine's project, which may differ from the viewed one. */
 	project: { id: string; name: string; container: string; cwd: string };
 	/** Extra system-prompt text: the worker's engineering identity note. */
@@ -573,6 +587,12 @@ export interface TaskSessionOptions {
 	 * human, so `ai` routes its commands through the gatekeeper instead.
 	 */
 	gateMode: "auto" | "ai";
+	/**
+	 * The engine's supervision settings at the moment this task starts. When
+	 * enabled, the worker session is armed right away: engineering mode has no
+	 * "before the first message" moment for an operator to arm it.
+	 */
+	supervision?: SentinelEngineSupervision | null;
 	/** pi session id to reopen; null for a fresh task. */
 	taskSessionId: string | null;
 	/**
@@ -861,14 +881,13 @@ export class SentinelRuntime {
 		// and injects reminders, so it belongs in every session.
 		extensionFactories.push(createLoopGuardExtension());
 		extensionFactories.push(createToolWorkflowExtension());
-		const resourceLoader = new DefaultResourceLoader({
+		const { resourceLoader, settingsManager } = createConsoleSessionResources({
 			cwd,
 			agentDir: this.agentDir,
 			extensionFactories,
 			...(appendSystemPrompt ? { appendSystemPrompt } : {}),
 		});
 		await resourceLoader.reload();
-		const settingsManager = SettingsManager.create(cwd, this.agentDir);
 		// Modifier-only entries append to the configured default tools instead of
 		// replacing them, so an operator's own `defaultTools` setting still applies.
 		const modifiers: string[] = [];
@@ -919,6 +938,10 @@ export class SentinelRuntime {
 		// edited preset apply to the next build while this one keeps its own.
 		const presetId = readSessionPreset(manager.getBranch());
 		const presetText = presetId ? readPresetText(this.agentDir, presetId) : null;
+		// A retest conversation carries the findings it was opened for on its
+		// branch, so a reopened one is still limited to reading those records and
+		// reporting on them.
+		const retestIds = task ? null : readSessionRetest(manager.getBranch());
 		const managed: ManagedSession = {
 			key: "",
 			session: undefined as unknown as ManagedSession["session"],
@@ -933,9 +956,13 @@ export class SentinelRuntime {
 			modeOf: task ? () => (task.gateMode === "ai" ? "ai" : "auto") : () => this.effectiveMode(managed),
 			// A reopened conversation keeps the mode it was left in.
 			modeOverride: readSessionMode(manager.getBranch()),
-			droidOn: task ? false : readSessionDroid(manager.getBranch()),
-			iosOn: task ? false : readSessionIos(manager.getBranch()),
-			credentialsOn: task ? task.credentials?.scope === "project" : readSessionCredentials(manager.getBranch()),
+			// A worker gets what its engine was created with, never what a
+			// conversation on screen happens to have switched on.
+			droidOn: task ? task.capabilities?.droid === true : readSessionDroid(manager.getBranch()),
+			iosOn: task ? task.capabilities?.ios === true : readSessionIos(manager.getBranch()),
+			credentialsOn: task
+				? task.credentials?.scope === "project" || task.capabilities?.credentials === true
+				: readSessionCredentials(manager.getBranch()),
 			reportsOn: task ? false : readSessionReports(manager.getBranch()),
 			credentialAccess: new SessionCredentialAccess({
 				enabled: () => managed.credentialsOn,
@@ -1088,6 +1115,7 @@ export class SentinelRuntime {
 				// A finding counts towards the goal's hub statement whether the main
 				// agent or one of its sub-agents submitted it.
 				onSubmit: task ? task.onFinding : () => this.noteGoalFinding(managed),
+				...(retestIds ? { retestIds } : {}),
 			}),
 			...this.createAssetTools({
 				project: sessionProject,
@@ -1118,15 +1146,18 @@ export class SentinelRuntime {
 			...createApiModelReadTools(this.modelingReadPort(managed.projectId, managed.projectName)),
 			// The Android toolset is opt-in per conversation; off means unmounted,
 			// which keeps an Android toolset out of a Web-pentest session's prompt.
-			...(task ? [] : createDroidTools(this.createDroidToolContext(managed))),
-			...(task ? [] : createApkTools(this.createDroidToolContext(managed))),
+			// A worker mounts it only when its engine was created with that capability.
+			...(task && !managed.droidOn ? [] : createDroidTools(this.createDroidToolContext(managed))),
+			...(task && !managed.droidOn ? [] : createApkTools(this.createDroidToolContext(managed))),
 			// The iOS toolset is opt-in per conversation, independent of Android.
-			...(task ? [] : createIosTools(this.createIosToolContext(managed))),
-			...(!task || task.credentials?.scope === "project" ? createCredentialTools(managed.credentialAccess) : []),
-			...(task ? [] : createIosFridaTools(this.createIosToolContext(managed))),
-			...(task ? [] : createIosCaptureTools(this.createIosToolContext(managed))),
-			...(task ? [] : createIosDecryptTools(this.createIosToolContext(managed))),
-			...(task ? [] : createFridaTools(this.createDroidToolContext(managed))),
+			...(task && !managed.iosOn ? [] : createIosTools(this.createIosToolContext(managed))),
+			...(!task || task.credentials?.scope === "project" || managed.credentialsOn
+				? createCredentialTools(managed.credentialAccess)
+				: []),
+			...(task && !managed.iosOn ? [] : createIosFridaTools(this.createIosToolContext(managed))),
+			...(task && !managed.iosOn ? [] : createIosCaptureTools(this.createIosToolContext(managed))),
+			...(task && !managed.iosOn ? [] : createIosDecryptTools(this.createIosToolContext(managed))),
+			...(task && !managed.droidOn ? [] : createFridaTools(this.createDroidToolContext(managed))),
 			// Report screenshots and replay history follow the conversation's report
 			// switch; engineering workers do not receive these tools.
 			...(task ? [] : createReplayTools(this.createReplayToolContext(managed))),
@@ -1185,6 +1216,9 @@ export class SentinelRuntime {
 									// A task session's goal is the worker's, not managed.goal:
 									// route it to the same counter the main agent uses.
 									onSubmit: task ? task.onFinding : () => this.noteGoalFinding(managed),
+									// A sub-agent of a retest reports on the same findings and
+									// changes nothing, like the session it works for.
+									...(retestIds ? { retestIds } : {}),
 								}),
 							createAssetTools: (getSource) =>
 								this.createAssetTools({
@@ -1228,10 +1262,18 @@ export class SentinelRuntime {
 			settingsManager,
 			baseToolsOverride,
 			customTools,
-			excludeTools: excludeToolsFor(permissions),
+			// A retest reads the records it was opened for whatever the read switch
+			// says, so the denylist must not take those two tools back out.
+			excludeTools: excludeToolsFor(permissions).filter(
+				(name) => !retestIds || (name !== "vuln_list" && name !== "vuln_get"),
+			),
 		});
 		managed.session = created.session;
 		managed.taskSession = task !== undefined;
+		if (task) {
+			managed.engineId = task.engineId;
+			managed.taskId = task.taskId;
+		}
 		// Emits session_start, which connects MCP servers and lets extensions
 		// contribute skills and prompt templates.
 		try {
@@ -1241,14 +1283,17 @@ export class SentinelRuntime {
 			throw error;
 		}
 		managed.key = manager.getSessionId();
-		if (!task) {
-			this.supervisor.attach({
-				sessionId: managed.key,
-				manager,
-				projectId: managed.projectId,
-				projectName: managed.projectName,
-			});
-		}
+		// A worker session is supervised too: the engine switch, not the composer,
+		// decides whether it collects, and the audit keeps its 工程/任务 provenance.
+		this.supervisor.attach({
+			sessionId: managed.key,
+			manager,
+			projectId: managed.projectId,
+			projectName: managed.projectName,
+			engineId: task?.engineId ?? null,
+			taskId: task?.taskId ?? null,
+		});
+		if (task?.supervision?.enabled) this.armTaskSession(managed.key, task.supervision);
 		// The modeling tools are active by default; this only adds them back to a
 		// loadout restored from a transcript written before they existed.
 		this.applyModelingTools(managed);
@@ -1283,9 +1328,19 @@ export class SentinelRuntime {
 			if (event.type === "agent_start") managed.modelingHalted = false;
 			// Only the viewed session streams events; background sessions run silently.
 			if (managed.key === this.activeKey) this.hooks.onSessionEvent(event);
+			// Supervision follows an ordinary conversation on screen only, so a
+			// background chat spends no supervisor calls. A worker session is
+			// unattended by design: it collects whether or not anyone is looking.
+			const supervised = managed.key === this.activeKey || managed.taskSession === true;
 			if (event.type === "tool_execution_start") {
+				if ((event.toolName === "write" || event.toolName === "edit") && managed.projectId) {
+					const path = (event.args as { path?: unknown } | undefined)?.path;
+					if (typeof path === "string") {
+						recordConsoleFileWrite(managed.projectId, toContainerWorkPath(path, managed.cwd));
+					}
+				}
 				if (managed.goal?.running) managed.goal.roundToolCalls += 1;
-				if (!task && !event.parentToolCallId) {
+				if (!event.parentToolCallId) {
 					managed.toolStarts ??= new Map();
 					const at = Date.now();
 					managed.toolStarts.set(event.toolCallId, {
@@ -1294,7 +1349,7 @@ export class SentinelRuntime {
 						at,
 						...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
 					});
-					if (managed.key === this.activeKey && this.supervisor.statusOf(managed.key) === "running") {
+					if (supervised && this.supervisor.statusOf(managed.key) === "running") {
 						this.supervisor.observeToolStart(managed.key, {
 							callId: event.toolCallId,
 							toolName: event.toolName,
@@ -1307,27 +1362,19 @@ export class SentinelRuntime {
 			if (event.type === "tool_execution_end") {
 				const start = managed.toolStarts?.get(event.toolCallId);
 				managed.toolStarts?.delete(event.toolCallId);
-				if (!task && start && !event.parentToolCallId) {
+				if (start && !event.parentToolCallId) {
 					this.supervisor.finishToolCall(managed.key, event.toolCallId);
-				}
-				// Supervision follows the conversation on screen only. A background
-				// session keeps its state, but it does not spend supervisor calls.
-				if (
-					!task &&
-					start &&
-					!event.parentToolCallId &&
-					managed.key === this.activeKey &&
-					this.supervisor.statusOf(managed.key) === "running"
-				) {
-					this.supervisor.observeToolCall(managed.key, {
-						callId: event.toolCallId,
-						toolName: start.toolName,
-						args: start.args,
-						result: event.result,
-						isError: event.isError,
-						durationMs: event.durationMs,
-						at: start.at,
-					});
+					if (supervised && this.supervisor.statusOf(managed.key) === "running") {
+						this.supervisor.observeToolCall(managed.key, {
+							callId: event.toolCallId,
+							toolName: start.toolName,
+							args: start.args,
+							result: event.result,
+							isError: event.isError,
+							durationMs: event.durationMs,
+							at: start.at,
+						});
+					}
 				}
 			}
 			if (event.type === "agent_settled") {
@@ -1585,9 +1632,16 @@ export class SentinelRuntime {
 		scopeFilters?: () => SentinelVulnFilters;
 		/** A record was created, so a running goal can count it as its own finding. */
 		onSubmit: () => void;
+		/** The findings this conversation was opened to retest; absent for every other conversation. */
+		retestIds?: readonly string[] | null;
 	}): ToolDefinition[] {
-		// Nothing of the hub is allowed: no tool is built, so none is declared.
+		const retest = options.retestIds?.length ? options.retestIds : undefined;
+		// Nothing of the hub is allowed: no tool is built, so none is declared. A
+		// retest conversation is the exception: the operator asked for these
+		// records to be checked, so it reads them and reports on them whatever the
+		// switches say — and gets no tool that changes one.
 		if (
+			!retest &&
 			!options.permissions.vuln_submit &&
 			!options.permissions.vuln_read &&
 			!options.permissions.vuln_update &&
@@ -1602,6 +1656,7 @@ export class SentinelRuntime {
 			getSessionName: options.getSessionName,
 			...(options.getEngineRef ? { getEngineRef: options.getEngineRef } : {}),
 			...(options.scopeFilters ? { scopeFilters: options.scopeFilters } : {}),
+			...(retest ? { retestIds: retest } : {}),
 			getSource: options.getSource,
 			getWorkDir: () => options.workDir,
 			...(options.permissions.asset_library_write && project
@@ -1644,6 +1699,9 @@ export class SentinelRuntime {
 			vuln_update: options.permissions.vuln_update,
 			vuln_delete: options.permissions.vuln_delete,
 		};
+		// The factory already returned the two read tools and the report tool for
+		// a retest, and nothing that writes a record.
+		if (retest) return tools;
 		return tools.filter((tool) => allowed[tool.name] === true);
 	}
 
@@ -3094,7 +3152,8 @@ export class SentinelRuntime {
 	 * authority — the authority control is the command gate above.
 	 */
 	private applyDroidTools(managed: ManagedSession): void {
-		if (managed.taskSession) return;
+		// A worker without the capability has no Android tools to mount.
+		if (managed.taskSession && !managed.droidOn) return;
 		const active = managed.session.getActiveToolNames();
 		const droidNames = [...DROID_TOOL_NAMES, ...FRIDA_TOOL_NAMES, ...DROID_CAPTURE_TOOL_NAMES];
 		const wanted = managed.droidOn
@@ -3445,7 +3504,8 @@ export class SentinelRuntime {
 
 	/** Mount the iOS toolset for this conversation. */
 	private applyIosTools(managed: ManagedSession): void {
-		if (managed.taskSession) return;
+		// A worker without the capability has no iOS tools to mount.
+		if (managed.taskSession && !managed.iosOn) return;
 		const active = managed.session.getActiveToolNames();
 		const mounted = [
 			...IOS_TOOL_NAMES,
@@ -3950,11 +4010,19 @@ export class SentinelRuntime {
 		return this.modelRuntime.getModel(resolved.entryId, resolved.config.modelId);
 	}
 
+	/**
+	 * Send a prompt to the viewed session. It settles when the run is over.
+	 * `onStarted` is called once the prompt has been accepted and the run is
+	 * about to begin, which is where a caller that must not wait for the whole
+	 * run — a retest — learns that it is under way. A prompt refused before it
+	 * starts (no model, no credentials) throws and never calls it.
+	 */
 	async prompt(
 		text: string,
 		streamingBehavior?: "steer" | "followUp",
 		images?: ImageContent[],
 		notify?: boolean,
+		onStarted?: () => void,
 	): Promise<void> {
 		if (!this.activeProjectId) throw new Error(t("请先创建或选择一个项目"));
 		const active = this.active;
@@ -3991,6 +4059,13 @@ export class SentinelRuntime {
 		await active.session.prompt(text, {
 			...(streamingBehavior ? { streamingBehavior } : {}),
 			...(images && images.length > 0 ? { images } : {}),
+			...(onStarted
+				? {
+						preflightResult: (disposition) => {
+							if (disposition === "started") onStarted();
+						},
+					}
+				: {}),
 		});
 	}
 
@@ -4250,6 +4325,51 @@ export class SentinelRuntime {
 		return result;
 	}
 
+	/**
+	 * Arm one worker session from an engine's supervision settings. Unlike the
+	 * composer path this needs no "before the first message" moment: the worker
+	 * already has its objective.
+	 */
+	private armTaskSession(sessionId: string, supervision: SentinelEngineSupervision): void {
+		if (!readSupervisorConfig(this.agentDir).enabled) return;
+		const selected = this.resolveSupervisorStrategies(supervision.strategies, undefined, undefined);
+		this.supervisor.armTask(sessionId, supervision.mode, supervision.delivery, selected, supervision.note);
+	}
+
+	/**
+	 * Apply an engine's supervision switch to every live worker session of that
+	 * run: on arms them, running tasks included; off stops them. Returns how many
+	 * sessions changed.
+	 */
+	setEngineTaskSupervision(engineId: string, supervision: SentinelEngineSupervision | null): number {
+		if (supervision?.enabled && !readSupervisorConfig(this.agentDir).enabled) {
+			throw new Error(t("监督功能已在 设置 → 模型 中关闭"));
+		}
+		let changed = 0;
+		for (const managed of this.sessions.values()) {
+			if (managed.engineId !== engineId) continue;
+			if (supervision?.enabled) {
+				this.armTaskSession(managed.key, supervision);
+				changed += 1;
+			} else if (this.supervisor.statusOf(managed.key) !== null) {
+				this.supervisor.stop(managed.key);
+				changed += 1;
+			}
+		}
+		return changed;
+	}
+
+	/** Rolling supervision state of an engine's live worker sessions. */
+	engineTaskSupervisorStates(engineId: string): SentinelSupervisorView[] {
+		const views: SentinelSupervisorView[] = [];
+		for (const managed of this.sessions.values()) {
+			if (managed.engineId !== engineId) continue;
+			const view = this.supervisor.view(managed.key);
+			if (view) views.push(view);
+		}
+		return views;
+	}
+
 	/** Arm supervision for the viewed conversation; only before its first message. */
 	armSupervisor(
 		mode: SentinelSupervisorMode,
@@ -4310,6 +4430,8 @@ export class SentinelRuntime {
 		page?: number;
 		pageSize?: number;
 		projectId?: string;
+		engineId?: string;
+		taskId?: string;
 		search?: string;
 		mode?: "observe" | "intervene";
 		progress?: SentinelSupervisorProgress;
@@ -4505,6 +4627,62 @@ export class SentinelRuntime {
 		this.activeKey = await this.createSessionInto(manager);
 		this.evictReleasedTaskSessions();
 		this.hooks.onStateChange();
+	}
+
+	/**
+	 * Open a new conversation that retests the given findings, and start it.
+	 *
+	 * The conversation is marked on its branch (`zg-retest`), so its hub tools
+	 * stay limited to reading those records and reporting what re-running them
+	 * showed — now and after a restart. This resolves once the agent has started
+	 * running; the run itself goes on in the background and is reported like any
+	 * other. Each finding gets a timeline entry saying the retest started.
+	 *
+	 * Ids that name nothing in the active project, and records in its recycle
+	 * bin, are left out: a retest cannot touch those.
+	 */
+	async startVulnRetest(ids: readonly string[]): Promise<{
+		sessionId: string;
+		sessionPath: string;
+		ids: string[];
+		count: number;
+	}> {
+		const projectId = this.activeProjectId;
+		if (!projectId) throw new Error(t("请先创建或选择一个项目"));
+		// `find` falls back to a plain id lookup, which is not scoped to a project,
+		// so the project is checked here: a retest reads and reports on this
+		// project's records only.
+		const vulns = [...new Set(ids)]
+			.map((id) => this.vulnerabilities.find(projectId, id))
+			.filter(
+				(vuln): vuln is SentinelVulnerability =>
+					vuln !== undefined && vuln.projectId === projectId && !vuln.deletedAt,
+			);
+		if (vulns.length === 0) throw new Error(t("没有可以复测的漏洞记录（可能已被删除、移入回收站，或属于其他项目）"));
+
+		const name = retestSessionName(vulns);
+		const manager = SessionManager.create(this.cwd, this.sessionDir || undefined);
+		manager.appendCustomEntry(SESSION_RETEST_CUSTOM_TYPE, { ids: vulns.map((vuln) => vuln.id), at: Date.now() });
+		manager.appendSessionInfo(name);
+		this.activeKey = await this.createSessionInto(manager);
+		this.evictReleasedTaskSessions();
+		this.hooks.onStateChange();
+		// The name is how the operator finds the conversation, so every console
+		// gets the session list again instead of waiting for a refresh.
+		this.hooks.onSessionRenamed();
+		const active = this.active;
+		const sessionPath = active?.manager.getSessionFile();
+		if (!active || !sessionPath) throw new Error(t("复测对话创建失败"));
+
+		// The prompt settles when the run is over; a refusal (no model, no
+		// credentials) comes before it starts and leaves the conversation empty.
+		await new Promise<void>((resolve, reject) => {
+			void this.prompt(buildRetestPrompt(vulns), undefined, undefined, undefined, resolve).catch(reject);
+		});
+		// Only now is the retest really under way, so only now does each record say so.
+		for (const vuln of vulns) this.vulnerabilities.update(vuln.id, { note: retestStartedText(name) }, "system");
+		this.hooks.onVulnChange();
+		return { sessionId: active.key, sessionPath, ids: vulns.map((vuln) => vuln.id), count: vulns.length };
 	}
 
 	/**

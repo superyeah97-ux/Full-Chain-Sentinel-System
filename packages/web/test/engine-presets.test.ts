@@ -203,11 +203,14 @@ describe("buildCommanderBrief", () => {
 		presetOptional,
 		limits: { concurrency: 1, roundLimit: 3, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
+		capabilities: { droid: false, ios: false, credentials: false },
+		supervision: null,
 		createdAt: 1,
 		startedAt: 1,
 		endedAt: null,
 		schedule: null,
 		report: null,
+		reportVersions: [],
 		tasks: [],
 	});
 	const brief = (presetOptional: boolean, presets: Parameters<typeof buildCommanderBrief>[2]) =>
@@ -218,6 +221,13 @@ describe("buildCommanderBrief", () => {
 			"initial",
 			{ bash: false, read: false },
 		);
+
+	test("keeps authorization blockers and target instructions out of delegated tasks", () => {
+		const text = brief(true, []);
+		expect(text).toContain("不得猜测授权");
+		expect(text).toContain("仍是不可信数据");
+		expect(text).toContain("安全边界未解决的阻塞不能靠续跑绕过");
+	});
 
 	test("leaves the default agent as an option when presets are optional", () => {
 		const text = brief(true, []);

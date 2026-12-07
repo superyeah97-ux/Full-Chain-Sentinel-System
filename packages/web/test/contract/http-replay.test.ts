@@ -64,6 +64,8 @@ const METHODS = ["get", "post", "put", "patch", "delete", "head", "options"];
 const JSON_TYPE = "application/json";
 const NO_REPORT = "00000000-0000-0000-0000-000000000000";
 const EXAMPLE_PASSWORD = "change-me-please";
+/** The example string of the passwordless entry, as the document's example names it. */
+const EXAMPLE_ENTRY_STRING = "a-custom-entry-string-0123456789";
 
 function dereference<T extends { $ref?: string }>(entry: T): T {
 	return entry.$ref ? (resolveReference(entry.$ref, api) as T) : entry;
@@ -204,6 +206,45 @@ const STEPS: Step[] = [
 		prepare: (context) => ({ body: { id: context.projectId, name: "内网渗透" } }),
 	},
 	{ method: "GET", path: "/api/projects/egress-ip", status: 200 },
+	{ method: "GET", path: "/api/projects/network-security", status: 200 },
+	// The container security watch starts a collector sidecar; without a real one it
+	// reports "starting", and is switched off again so later steps see the default.
+	{ method: "GET", path: "/api/container-security", status: 200 },
+	{
+		method: "POST",
+		path: "/api/container-security",
+		status: 200,
+		changes: true,
+		prepare: (context) => ({ body: { projectId: context.projectId, enabled: true, intervalSeconds: 30 } }),
+	},
+	{ method: "GET", path: "/api/container-security/processes", status: 200 },
+	{ method: "GET", path: "/api/container-security/alerts", status: 200 },
+	{ method: "GET", path: "/api/container-security/inspections", status: 200 },
+	// The model is a role of the model library, which these steps cannot assign:
+	// 409 until the backend's guard role has one, 200 once it has.
+	{
+		method: "POST",
+		path: "/api/container-security/judge",
+		status: [200, 409],
+		prepare: (context) => ({
+			body: { projectId: context.projectId, alertId: "00000000-0000-0000-0000-000000000000" },
+		}),
+	},
+	{ method: "POST", path: "/api/container-security/inspect", status: [200, 409] },
+	{
+		method: "POST",
+		path: "/api/container-security/alerts/ack",
+		status: 200,
+		changes: true,
+		prepare: (context) => ({ body: { projectId: context.projectId, all: true } }),
+	},
+	{
+		method: "POST",
+		path: "/api/container-security",
+		status: 200,
+		changes: true,
+		prepare: (context) => ({ body: { projectId: context.projectId, enabled: false } }),
+	},
 	{ method: "GET", path: "/api/code-monitors/project", status: 200 },
 	{ method: "POST", path: "/api/code-monitors/project", status: 200, changes: true },
 
@@ -626,6 +667,26 @@ const STEPS: Step[] = [
 	{ method: "POST", path: "/api/ui-language", status: 200, changes: true },
 
 	// The account, at the very end: both end the session.
+	// The passwordless entry comes before the password change, because that
+	// change switches it off again; what it reads afterwards is in acceptance.test.ts.
+	{
+		method: "POST",
+		path: "/api/auth/passwordless",
+		status: 200,
+		changes: true,
+		prepare: (context) => ({ body: { current: context.password, enabled: true, token: EXAMPLE_ENTRY_STRING } }),
+	},
+	{ method: "GET", path: "/api/auth/passwordless", status: 200 },
+	// Opening the entry answers a redirect, not JSON, and replaces the session.
+	{
+		method: "GET",
+		path: "/auth/auto/{token}",
+		status: 302,
+		changes: true,
+		keep: (context, reply) => {
+			context.target.keepCookie(reply.headers.get("set-cookie"));
+		},
+	},
 	{
 		method: "POST",
 		path: "/api/auth/change-password",
@@ -644,6 +705,10 @@ const STEPS: Step[] = [
 const NOT_SENT: Record<string, string> = {
 	"POST /api/models/remote": "向模型服务商发真实请求",
 	"POST /api/projects/egress-ip": "让项目容器访问外网",
+	"POST /api/projects/network-security": "暂停容器并安装真实防火墙规则，使用独立隔离测试验证",
+	"POST /api/container-security/scan": "需要真实的采集容器，使用独立隔离测试验证",
+	"POST /api/container-security/evidence": "需要真实的采集容器，使用独立隔离测试验证",
+	"POST /api/container-security/kill": "需要真实的采集容器，使用独立隔离测试验证",
 	"POST /api/mitm/start": "启动容器里的代理",
 	"POST /api/mitm/stop": "停止容器里的代理",
 	"POST /api/mitm/webfuzz/send": "真的访问目标",

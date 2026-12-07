@@ -6,7 +6,7 @@
 | --- | --- |
 | 上行消息 | 19 种 |
 | 下行消息 | 7 种 |
-| 处理代码 | `packages/web/src/server.ts` 第 4263–4265、4266–4295、4296–4304、4305–4313、4314–4322、4323–4333、4334–4336、4337–4346、4347–4349、4350–4358、4359–4367、4368–4375、4376–4378、4379–4386、4387–4392、4393–4401、4402–4410、4411–4420、4421–4431 行 |
+| 处理代码 | `packages/web/src/server.ts` 第 4422–4424、4425–4454、4455–4463、4464–4472、4473–4481、4482–4492、4493–4495、4496–4505、4506–4508、4509–4517、4518–4526、4527–4534、4535–4537、4538–4545、4546–4551、4552–4560、4561–4569、4570–4579、4580–4590行 |
 
 字段形状以 `packages/web/src/protocol.ts` 为准（浏览器视角在 `packages/web/webui/src/types.ts`）。通用约定见 [README](README.md)。「字段」一行给出字段名、类型和类型定义里的注释。
 
@@ -33,14 +33,14 @@
 
 ### `engine_create`
 
-新建一个工程。每份总报告都按一个模板撰写，没有「不用模板」的取值，也没有默认模板：`input.reportTemplateId` 必填，指定总报告所用的模板，可以是 `/api/reports/templates` 里的 Markdown 模板，也可以是 `/api/reports/html-templates` 里的 HTML 模板。模板属于哪一类，总报告就是哪一类：Markdown 文档，或由 HTML 模板排版的网页。工程创建时把这份模板冻结在自己身上。不传 `reportTemplateId` 回 `请选择报告类型和模板`。
+新建一个工程。每份总报告都按一个模板撰写，没有「不用模板」的取值，也没有默认模板：`input.reportTemplateId` 必填，指定总报告所用的模板，可以是 `/api/reports/templates` 里的 Markdown 模板，也可以是 `/api/reports/html-templates` 里的 HTML 模板。模板属于哪一类，总报告就是哪一类：Markdown 文档，或由 HTML 模板排版的网页。工程创建时把这份模板冻结在自己身上。不传 `reportTemplateId` 回 `请选择报告类型和模板`。`input.supervision` 是创建时选的工程监督：省略或 `null` 表示不开启，开启时该工程的任务会话和跨任务观察器从一开始就按它工作；之后用 `engine_supervision_set` 随时改。监督功能在「设置 → 模型」里被关闭时，带开启的 `supervision` 创建会被拒绝。`input.capabilities` 是创建时选的工具能力：这个工程的任务会话可以挂载安卓工具集、iOS 工具集和凭据工具。省略的开关按关处理，这也是这些开关出现之前所有工程的行为。任务会话自己不能切换这三项，只有普通对话里的开关可以。三个值必须是布尔值，否则回 `工程能力开关格式错误`。
 
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `input`：SentinelEngineCreateInput |
 | 回复请求方 | `error` |
 | 广播 | `environment`、`engines` |
-| 失败文案 | `未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。` |
+| 失败文案 | `未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`监督功能已在 设置 → 模型 中关闭`、`工程能力开关格式错误` |
 
 这条消息没有成功时的直接回复。同时向所有控制台广播 `environment`、`engines`。处理中抛出的其它异常，原文作为 `error` 的文案返回。
 
@@ -67,6 +67,11 @@
 			"maxRetries": 100
 		},
 		"gateMode": "ai",
+		"capabilities": {
+			"droid": false,
+			"ios": false,
+			"credentials": true
+		},
 		"schedule": {
 			"timezone": "text",
 			"startAt": 1763973000000,
@@ -74,6 +79,18 @@
 			"resumeAt": 1763973000000,
 			"deadlineAt": 1763973000000,
 			"repeatDaily": false
+		},
+		"supervision": {
+			"enabled": true,
+			"mode": "intervene",
+			"delivery": "auto",
+			"strategies": [
+				{
+					"strategy": "steady",
+					"customStrategyId": null
+				}
+			],
+			"note": "示例文本"
 		}
 	}
 }
@@ -219,7 +236,7 @@
 
 ### `engine_abort`
 
-中止一个工程。
+中止一个工程。若工程已完成，仅取消仍在进行的指挥官对话或追加工作的环境检查，保留完成态及历史报告；后续仍可发送新消息。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -328,7 +345,9 @@
 
 ### `engine_steer_commander`
 
-给工程的指挥官追加指令。
+给工程的指挥官追加指令或提问。运行中和已完成的工程使用同一份持久化指挥官会话，重启后继续保留上下文。只有历史记录而没有会话文件的旧工程，以总报告、任务看板和可见对话记录补充上下文。
+
+已完成后，普通问答保持 `completed`，不派发任务、不生成报告版本。指挥官根据操作员的追加工作调用 `dispatch_task` 或 `continue_task` 时，先检查运行环境；通过后恢复为 `running`，清除 `endedAt`，保留原任务和报告。环境失败保持完成态，原因作为工具结果和指挥官事件返回。暂停、终止或删除会阻止尚未完成的恢复操作。恢复执行不重新激活已结束的定时计划，也不重复创建下一轮每日工程。每次再次完成均追加一份总报告版本。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -435,21 +454,22 @@
 
 ### `engine_report_snapshot`
 
-取工程的报告快照。
+不传 `version` 时取当前进度快照；传正整数 `version` 时取已归档的该版本总报告。版本列表来自 `engine.reportVersions`，按版本升序，不包含历史正文。最新总报告仍由 `engine.report` 提供，恢复执行期间保留上一次完成的报告。
 
 | 项目 | 内容 |
 | --- | --- |
-| 字段 | `id`：string |
+| 字段 | `id`：string；`version?`：number（正整数） |
 | 回复请求方 | `engine_report` |
 | 广播 | 无 |
-| 失败文案 | `工程不存在` |
+| 失败文案 | `工程不存在`、`报告版本不存在` |
 
 处理的结果通过 `engine_report` 回给发出消息的连接。
 
 ```json
 {
 	"type": "engine_report_snapshot",
-	"id": "id-1"
+	"id": "id-1",
+	"version": 1
 }
 ```
 
@@ -460,6 +480,10 @@
 一个工程的状态发生了变化。
 
 工程带着它冻结的模板 `reportTemplate`：总报告按它撰写，可以是 Markdown 模板，也可以是 HTML 模板（连同章节表和字段表，其中由 Agent 上报的字段会写进指挥官的指令）。模板属于哪一类，总报告就是哪一类。它在工程创建或更换模板时冻结，之后改模板、删模板都影响不到它。早于模板必填的工程没有模板，值为 `null`：这样的工程要先选一个模板才能启动或继续。
+
+`reportVersions` 是总报告版本摘要数组，每项含正整数 `version` 和毫秒时间戳 `createdAt`。未完成过的工程为空数组。每次完成追加版本，即使正文相同也保留；旧工程已有的总报告自动保存为第 1 版。报告中心每个版本独立归档，工程删除会删除版本记录，报告中心的归档仍按报告中心清理规则管理。
+
+`capabilities` 是这个工程的任务会话可以挂载的工具能力：安卓工具集、iOS 工具集、凭据工具。它在工程创建时选定，之后不变；任务会话自己不能切换这三项，只有普通对话里的开关可以。三项全关是这些开关出现之前所有工程的行为，早于它们的工程读出来也是全关。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -503,6 +527,23 @@
 			"maxRetries": 100
 		},
 		"gateMode": "ai",
+		"capabilities": {
+			"droid": false,
+			"ios": false,
+			"credentials": true
+		},
+		"supervision": {
+			"enabled": true,
+			"mode": "intervene",
+			"delivery": "auto",
+			"strategies": [
+				{
+					"strategy": "steady",
+					"customStrategyId": null
+				}
+			],
+			"note": "示例文本"
+		},
 		"createdAt": 1763973000000,
 		"startedAt": 1763973000000,
 		"endedAt": 1763973000000,
@@ -565,6 +606,12 @@
 				},
 				"vulns": 2,
 				"autoResume": true
+			}
+		],
+		"reportVersions": [
+			{
+				"version": 1,
+				"createdAt": 1763973000000
 			}
 		]
 	}
@@ -680,6 +727,12 @@
 				"maxRetries": 100
 			},
 			"gateMode": "ai",
+			"capabilities": {
+				"droid": false,
+				"ios": false,
+				"credentials": true
+			},
+			"supervision": null,
 			"createdAt": 1763973000000,
 			"startedAt": 1763973000000,
 			"endedAt": 1763973000000,
@@ -739,6 +792,12 @@
 					},
 					"vulns": 2,
 					"autoResume": true
+				}
+			],
+			"reportVersions": [
+				{
+					"version": 1,
+					"createdAt": 1763973000000
 				}
 			]
 		}

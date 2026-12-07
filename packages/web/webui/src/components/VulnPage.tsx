@@ -8,6 +8,10 @@
  * changes is the review outcome — status, severity, CVSS and a note — and that
  * lands in the record's timeline.
  *
+ * A retest is the one thing here that starts work: it opens a new conversation
+ * that re-runs the selected records' POCs and reports what it found on their
+ * timelines. The status stays the operator's to change once it is done.
+ *
  * Deleting moves a record to the project's recycle bin instead of erasing it.
  * The same page lists the bin: a recycled record is read-only there, until the
  * operator puts it back or erases it for good.
@@ -17,6 +21,7 @@ import {
 	CopyOutlined,
 	DeleteOutlined,
 	DownloadOutlined,
+	ExperimentOutlined,
 	FilterOutlined,
 	ReloadOutlined,
 	RightOutlined,
@@ -45,7 +50,7 @@ import {
 	Typography,
 } from "antd";
 import type { DescriptionsProps } from "antd";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getLanguage, t } from "../i18n.ts";
 import type {
 	SentinelEngine,
@@ -68,7 +73,8 @@ import "./vulnerability-assets.css";
 
 const { Text } = Typography;
 
-const SEVERITY_COLORS: Record<SentinelVulnSeverity, string> = {
+/** Tag colours per level; the landing page's severity column uses the same map. */
+export const SEVERITY_COLORS: Record<SentinelVulnSeverity, string> = {
 	critical: "red",
 	high: "volcano",
 	medium: "gold",
@@ -90,6 +96,9 @@ const STATUS_COLORS: Record<SentinelVulnStatus, string> = {
 
 const STATUSES: readonly SentinelVulnStatus[] = ["confirmed", "false_positive", "fixed"];
 
+/** How long a typed condition waits after the last keystroke before it asks the server for matches. */
+const TEXT_FILTER_DEBOUNCE_MS = 300;
+
 function formatVulnNumber(number: number): string {
 	return String(number).padStart(4, "0");
 }
@@ -105,7 +114,7 @@ function formatWhen(value: string): string {
 }
 
 /** Small state chip next to the severity: the reviewer's calibration status. */
-function ReviewChip({ review }: { review?: SentinelVulnReview }) {
+export function ReviewChip({ review }: { review?: SentinelVulnReview }) {
 	if (!review || review.state === "skipped") return <Tag variant="filled">{t("未评审")}</Tag>;
 	if (review.state === "running") return <Tag color="processing" variant="filled">{t("评审中")}</Tag>;
 	if (review.state === "queued") {
@@ -235,6 +244,51 @@ export function VulnDeleteBody({
 	);
 }
 
+/** What a retest does, shown by the confirmation every entry point shares. */
+export function VulnRetestBody({ pending }: { pending: string[] | null }) {
+	const count = pending?.length ?? 0;
+	return (
+		<div className="vulnhub-delete">
+			<Text>{t("将开启一个新对话，自动复测 {count} 条漏洞。", { count })}</Text>
+			<Text type="secondary">
+				{t("复测结论会写入每条漏洞的时间线；漏洞状态由你在复测完成后手动更改。")}
+			</Text>
+		</div>
+	);
+}
+
+/**
+ * The retest confirmation. The console owns it, so a row, a selection and the
+ * detail drawer all ask the same question before a conversation is opened.
+ */
+export function VulnRetestConfirm({
+	pending,
+	onConfirm,
+	onCancel,
+}: {
+	/** Ids awaiting the confirmation, null when no dialog is open. */
+	pending: string[] | null;
+	onConfirm: (ids: string[]) => void;
+	onCancel: () => void;
+}) {
+	return (
+		<Modal
+			open={pending !== null}
+			getContainer={false}
+			title={t("复测漏洞")}
+			okText={t("开始复测")}
+			cancelText={t("取消")}
+			onOk={() => {
+				if (pending) onConfirm(pending);
+			}}
+			onCancel={onCancel}
+			destroyOnHidden
+		>
+			<VulnRetestBody pending={pending} />
+		</Modal>
+	);
+}
+
 export function VulnPage({
 	items,
 	stats,
@@ -264,6 +318,10 @@ export function VulnPage({
 	onCancelDelete,
 	onRestore,
 	onRequestPurge,
+	onRequestRetest,
+	retest,
+	onOpenRetestSession,
+	onDismissRetest,
 }: {
 	/** The page of findings the server answered for the filters and the page; the list is never read whole. */
 	items: SentinelVulnSummary[];
@@ -305,6 +363,13 @@ export function VulnPage({
 	onRestore: (ids: string[]) => void;
 	/** Ask what erasing these recycled records for good would take, for the dialog. */
 	onRequestPurge: (ids: string[]) => void;
+	/** Ask to retest these findings; the console confirms before anything starts. */
+	onRequestRetest: (ids: string[]) => void;
+	/** The retest conversation that was started and has not been dismissed; null when there is none. */
+	retest: { sessionPath: string; count: number } | null;
+	/** Switch to the chat page and load the retest conversation. */
+	onOpenRetestSession: (path: string) => void;
+	onDismissRetest: () => void;
 }) {
 	const [search, setSearch] = useState(filters.search ?? "");
 	const [target, setTarget] = useState(filters.target ?? "");
@@ -314,14 +379,49 @@ export function VulnPage({
 	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 	/** Whether the page lists the project's recycle bin rather than its findings. */
 	const inRecycleBin = filters.deleted === true;
-
-	// Keep the inputs in step when the page is opened fresh or filters are reset.
+	/** The filters and handler a query started earlier must use: the ones on screen when it lands. */
+	const latest = useRef({ filters, onFiltersChange });
 	useEffect(() => {
-		setSearch(filters.search ?? "");
+		latest.current = { filters, onFiltersChange };
+	});
+
+	/**
+	 * Ask for the findings one typed condition describes, unless the list already shows them.
+	 * It reads the newest filters, so a condition set while the operator was still typing
+	 * survives the query.
+	 */
+	const applyTextFilter = useCallback((key: "search" | "target", value: string): void => {
+		const next = value.trim() || undefined;
+		const current = latest.current;
+		if (next === (current.filters[key]?.trim() || undefined)) return;
+		current.onFiltersChange({ ...current.filters, [key]: next });
+	}, []);
+
+	// Keep the inputs in step when the page is opened fresh or filters are reset. A phrase
+	// that already means the applied filter stays as typed, so a pause never rewrites a box.
+	useEffect(() => {
+		setSearch((current) => (current.trim() === (filters.search ?? "") ? current : (filters.search ?? "")));
 	}, [filters.search]);
 	useEffect(() => {
-		setTarget(filters.target ?? "");
+		setTarget((current) => (current.trim() === (filters.target ?? "") ? current : (filters.target ?? "")));
 	}, [filters.target]);
+	// Both typed conditions apply as they are typed: the list answers a pause after the last
+	// keystroke, so Enter is a shortcut rather than the only way to see results. An emptied box
+	// is a decision rather than a pause, so it takes effect at once.
+	useEffect(() => {
+		const timer = window.setTimeout(
+			() => applyTextFilter("search", search),
+			search.trim() === "" ? 0 : TEXT_FILTER_DEBOUNCE_MS,
+		);
+		return () => window.clearTimeout(timer);
+	}, [search, applyTextFilter]);
+	useEffect(() => {
+		const timer = window.setTimeout(
+			() => applyTextFilter("target", target),
+			target.trim() === "" ? 0 : TEXT_FILTER_DEBOUNCE_MS,
+		);
+		return () => window.clearTimeout(timer);
+	}, [target, applyTextFilter]);
 	// The ticks outlive the page: a row ticked on another page is still ticked. A record
 	// deleted elsewhere may stay in the set; the server counts and deletes only what exists.
 	useEffect(() => {
@@ -529,7 +629,7 @@ export function VulnPage({
 		{
 			title: t("操作"),
 			key: "actions",
-			width: 76,
+			width: 132,
 			render: (_, item) => {
 				const hasSession = Boolean(item.sessionId && sessions.some((session) => session.id === item.sessionId));
 				const reason = item.sessionId
@@ -564,7 +664,18 @@ export function VulnPage({
 							>
 								{t("还原")}
 							</Button>
-						) : null}
+						) : (
+							<Button
+								type="link"
+								size="small"
+								onClick={(event) => {
+									event.stopPropagation();
+									onRequestRetest([item.id]);
+								}}
+							>
+								{t("复测")}
+							</Button>
+						)}
 						<Button
 							type="link"
 							size="small"
@@ -584,6 +695,8 @@ export function VulnPage({
 		const columns: ProColumns<SentinelVulnSummary>[] = inRecycleBin
 			? resizable.columns.map((column) => (column.key === "actions" ? { ...column, width: 124 } : column))
 			: resizable.columns;
+		// A retest is about the live findings; the recycle bin has nothing to retest.
+		const startedRetest = retest && !inRecycleBin ? retest : null;
 
 	if (!hasProject) {
 		return (
@@ -610,7 +723,7 @@ export function VulnPage({
 					value={target}
 					placeholder={t("10.0.0.5、https://…")}
 					onChange={(event) => setTarget(event.target.value)}
-					onPressEnter={() => onFiltersChange({ ...filters, target: target.trim() || undefined })}
+					onPressEnter={() => applyTextFilter("target", target)}
 				/>
 			</label>
 			<label className="vulnhub-filters__field">
@@ -770,6 +883,25 @@ export function VulnPage({
 				</div>
 			)}
 
+			{startedRetest ? (
+				<Alert
+					type="success"
+					showIcon
+					className="ui-page__alert"
+					title={t("复测已启动：{count} 条漏洞正在新对话里自动复测。", { count: startedRetest.count })}
+					action={
+						<Space size={8}>
+							<Button size="small" type="primary" onClick={() => onOpenRetestSession(startedRetest.sessionPath)}>
+								{t("打开复测对话")}
+							</Button>
+							<Button size="small" onClick={onDismissRetest}>
+								{t("知道了")}
+							</Button>
+						</Space>
+					}
+				/>
+			) : null}
+
 			{selectedIds.length > 0 ? (
 				<Alert
 					type="info"
@@ -785,7 +917,11 @@ export function VulnPage({
 								<Button size="small" icon={<UndoOutlined />} onClick={() => onRestore(selectedIds)}>
 									{t("还原选中")}
 								</Button>
-							) : null}
+							) : (
+								<Button size="small" icon={<ExperimentOutlined />} onClick={() => onRequestRetest(selectedIds)}>
+									{t("复测选中")}
+								</Button>
+							)}
 							<Button
 								size="small"
 								danger
@@ -839,9 +975,7 @@ export function VulnPage({
 								value={search}
 								placeholder={t("搜索编号 / 标题 / 类型 / 描述 / 来源")}
 								onChange={(event) => setSearch(event.target.value)}
-								onPressEnter={() =>
-									onFiltersChange({ ...filters, search: search.trim() || undefined })
-								}
+								onPressEnter={() => applyTextFilter("search", search)}
 							/>
 							<Popover
 								open={filterOpen}
@@ -1010,6 +1144,7 @@ export function VulnDetailBody({
 	onOpenAsset,
 	onRestore,
 	onRequestPurge,
+	onRequestRetest,
 }: {
 	vuln: SentinelVulnerability;
 	/** Preview of a file referenced by this record's evidence, when one was requested. */
@@ -1025,6 +1160,8 @@ export function VulnDetailBody({
 	onRestore: (id: string) => void;
 	/** Ask what erasing a recycled record for good would take, for the dialog. */
 	onRequestPurge: (id: string) => void;
+	/** Ask to retest this record; the console confirms before anything starts. */
+	onRequestRetest: (id: string) => void;
 }) {
 	const [severity, setSeverity] = useState<SentinelVulnSeverity>(vuln.severity);
 	const [cvss, setCvss] = useState(String(vuln.cvss));
@@ -1232,6 +1369,9 @@ export function VulnDetailBody({
 						{vuln.status !== "confirmed" ? <Button type="primary" onClick={() => transition("confirmed")}>{t("确认漏洞")}</Button> : null}
 						{vuln.status !== "false_positive" ? <Button danger onClick={() => transition("false_positive")}>{t("标记误报")}</Button> : null}
 						{vuln.status !== "fixed" ? <Button onClick={() => transition("fixed")}>{t("标记已修复")}</Button> : null}
+						<Button icon={<ExperimentOutlined />} onClick={() => onRequestRetest(vuln.id)}>
+							{t("复测")}
+						</Button>
 					</>
 				)}
 			</Space>

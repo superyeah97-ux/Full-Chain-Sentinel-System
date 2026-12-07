@@ -1,6 +1,6 @@
 /** Wire protocol shared by the Full Chain Sentinel web console server and browser client. */
 
-import type { Api, Model, ThinkingLevelMap } from "@earendil-works/pi-ai";
+import type { Api, Model, ModelThinkingLevel, ThinkingLevelMap } from "@earendil-works/pi-ai";
 import type {
 	AgentSessionEvent,
 	ImageContent,
@@ -170,6 +170,12 @@ export interface SentinelModelPromptCache {
 }
 
 /**
+ * Extra request fields sent for one thinking level, merged into the provider payload.
+ * The console edits the `off` entry; the other levels exist for hand-written files.
+ */
+export type SentinelRequestOverridesByThinkingLevel = Partial<Record<ModelThinkingLevel, Record<string, unknown>>>;
+
+/**
  * What pi needs to know about a model beyond its id. Absent fields fall back to
  * pi's own defaults (128k context, 16k output, no reasoning, text only, no
  * prices, no cache lifetime). `api` defaults to OpenAI Chat Completions.
@@ -184,6 +190,8 @@ export interface SentinelModelCapabilities {
 	/** Omitted preserves advanced settings; null clears a previous model's template. */
 	thinkingLevelMap?: ThinkingLevelMap | null;
 	compat?: Model<Api>["compat"] | null;
+	/** Omitted preserves advanced settings; null clears a previous model's fields. */
+	requestOverridesByThinkingLevel?: SentinelRequestOverridesByThinkingLevel | null;
 	/** Model-specific HTTP headers. Values are never returned to the browser. */
 	headers?: Record<string, string> | null;
 	input?: Array<"text" | "image">;
@@ -208,7 +216,8 @@ export type SentinelModelRoleName =
 	| "supervisor"
 	| "commander"
 	| "monitor"
-	| "workprocess";
+	| "workprocess"
+	| "guard";
 
 /**
  * One row of the model library as the settings screen sees it. The key itself is
@@ -230,6 +239,7 @@ export interface SentinelModelEntryView {
 	availableThinkingLevels?: ThinkingLevel[];
 	thinkingLevelMap?: ThinkingLevelMap;
 	compat?: Model<Api>["compat"];
+	requestOverridesByThinkingLevel?: SentinelRequestOverridesByThinkingLevel;
 	/** Names only; request-header values can contain credentials. */
 	customHeaders?: string[];
 	input: Array<"text" | "image">;
@@ -307,6 +317,7 @@ export interface SentinelModelLibraryView {
 		commander: string;
 		monitor: string;
 		workprocess: string;
+		guard: string;
 	};
 	reviewerAuto: boolean;
 	resolved: {
@@ -317,6 +328,7 @@ export interface SentinelModelLibraryView {
 		commander: SentinelResolvedModelView | null;
 		monitor: SentinelResolvedModelView | null;
 		workprocess: SentinelResolvedModelView | null;
+		guard: SentinelResolvedModelView | null;
 	};
 }
 
@@ -1748,6 +1760,20 @@ export interface SentinelEngineTask {
 	autoResume: boolean;
 }
 
+/**
+ * What an engineering run's worker sessions may mount, chosen when the run is
+ * created and fixed for its tasks. A worker never toggles these itself: the
+ * conversation switches only apply to an ordinary chat.
+ */
+export interface SentinelEngineCapabilities {
+	/** Worker sessions mount the Android toolset (device, apk, frida, capture). */
+	droid: boolean;
+	/** Worker sessions mount the iOS toolset; independent of Android. */
+	ios: boolean;
+	/** Worker sessions may read the project's credentials through the credential tools. */
+	credentials: boolean;
+}
+
 /** An engineering run: a commander plus its targets, tasks, and report. */
 export interface SentinelEngine {
 	/**
@@ -1782,6 +1808,17 @@ export interface SentinelEngine {
 	limits: SentinelEngineLimits;
 	/** How this engine's worker commands are gated; see SentinelEngineGateMode. */
 	gateMode: SentinelEngineGateMode;
+	/**
+	 * What this run's worker sessions may mount. All three off is how every
+	 * engine created before these switches behaved.
+	 */
+	capabilities: SentinelEngineCapabilities;
+	/**
+	 * Supervision of this run: task-level observation of every worker session
+	 * plus the cross-task observer. null means supervision is off, which is how
+	 * every engine created before this switch behaved.
+	 */
+	supervision: SentinelEngineSupervision | null;
 	createdAt: number;
 	/** When the commander first started; null while the plan is still waiting. */
 	startedAt: number | null;
@@ -1790,6 +1827,8 @@ export interface SentinelEngine {
 	schedule: SentinelEngineSchedule | null;
 	/** Final report markdown, once the commander declared the engine done. */
 	report: string | null;
+	/** Completed report versions, oldest first; bodies are fetched with engine_report_snapshot.version. */
+	reportVersions: { version: number; createdAt: number }[];
 	/** Explicit reproduction conclusion, when this run reproduces a security fix. */
 	reproduction?: CodeReproductionResult | null;
 	tasks: SentinelEngineTask[];
@@ -1865,6 +1904,13 @@ export interface SentinelSupervisorConfig {
 	longToolCallMs: number;
 	timeoutMs: number;
 	redactSecrets: boolean;
+	/**
+	 * Task-level analyses one engine may spend per hour, across all of its
+	 * workers. Reaching it downgrades the rest of the hour to observation.
+	 */
+	engineTaskEpisodesPerHour: number;
+	/** Cross-task analyses one engine may spend per hour. */
+	engineAnalysesPerHour: number;
 	/** Default for a new conversation; the operator can override it before arming. */
 	defaultStrategy: SentinelSupervisorStrategy;
 	/** Ordered default selection for a new conversation; can contain several strategies. */
@@ -1974,6 +2020,9 @@ export interface SentinelSupervisorView {
 	sessionName: string;
 	projectId: string | null;
 	projectName: string | null;
+	/** Set when this conversation is an engineering task's worker session. */
+	engineId: string | null;
+	taskId: string | null;
 	mode: SentinelSupervisorMode;
 	delivery: SentinelSupervisorDelivery;
 	strategy: SentinelSupervisorStrategy;
@@ -2009,6 +2058,9 @@ export interface SentinelSupervisorAuditItem {
 	sessionName: string;
 	projectId: string | null;
 	projectName: string | null;
+	/** Engineering provenance; null for an ordinary conversation. */
+	engineId: string | null;
+	taskId: string | null;
 	mode: SentinelSupervisorMode;
 	delivery: SentinelSupervisorDelivery;
 	strategy: SentinelSupervisorStrategy;
@@ -2063,6 +2115,83 @@ export interface SentinelSupervisorDetail {
 	episodes: SentinelSupervisorEpisode[];
 	logs: SentinelSupervisorLog[];
 	advice: SentinelSupervisorAdvice[];
+}
+
+// ---------------------------------------------------------------------------
+// Engine supervision (工程监督)
+// ---------------------------------------------------------------------------
+
+/**
+ * Supervision settings of one engineering run. Turning it on arms task-level
+ * supervision for every worker session of the engine — running ones included —
+ * and starts the cross-task observer. Task sessions are unattended, so the
+ * delivery default is `auto`.
+ */
+export interface SentinelEngineSupervision {
+	enabled: boolean;
+	mode: SentinelSupervisorMode;
+	delivery: SentinelSupervisorDelivery;
+	/** Strategies applied to every task session and to the cross-task observer. */
+	strategies: SentinelSupervisorStrategyRef[];
+	/** Operator note, capped at 200 characters. */
+	note: string;
+}
+
+/** What the cross-task observer concluded about the whole run. */
+export interface SentinelEngineSupervisionState {
+	progress: SentinelSupervisorProgress;
+	/** One sentence on how the run as a whole is going. */
+	summary: string;
+	/** Cross-task observations, e.g. two tasks testing the same endpoint. */
+	findings: string[];
+	/** Work the observer believes is being repeated across tasks. */
+	duplicateWork: string[];
+	/** What the commander should consider next. */
+	nextActions: string[];
+}
+
+/** Who an engine-level piece of advice is for. */
+export type SentinelEngineSupervisionTarget = "commander" | "task";
+
+/** Why the observer spoke up. */
+export type SentinelEngineSupervisionKind = "duplicate" | "off-track" | "rethink" | "wrap-up" | "other";
+
+export interface SentinelEngineSupervisionAdvice {
+	id: string;
+	engineId: string;
+	at: number;
+	target: SentinelEngineSupervisionTarget;
+	/** The task the advice is about; null for the commander. */
+	taskId: string | null;
+	kind: SentinelEngineSupervisionKind;
+	text: string;
+	status: SentinelSupervisorAdviceStatus;
+	sentAt: number | null;
+}
+
+export type SentinelEngineSupervisionStatus = "idle" | "running" | "error";
+
+/** Live view of one engine's supervision, pushed on every change. */
+export interface SentinelEngineSupervisionView {
+	engineId: string;
+	enabled: boolean;
+	mode: SentinelSupervisorMode;
+	delivery: SentinelSupervisorDelivery;
+	strategies: SentinelSupervisorStrategyRef[];
+	note: string;
+	status: SentinelEngineSupervisionStatus;
+	/** An analysis is in flight. */
+	running: boolean;
+	lastAnalysisAt: number | null;
+	analysisCount: number;
+	usage: SentinelSupervisorUsage;
+	state: SentinelEngineSupervisionState;
+	/** Newest first, bounded. */
+	advice: SentinelEngineSupervisionAdvice[];
+	lastError: string | null;
+	/** Analyses spent in the current hour, against the hourly limit. */
+	budget: { used: number; limit: number };
+	model: SentinelResolvedModelView | null;
 }
 
 /** Snapshot of the runtime state sent on connect and after state changes. */
@@ -2275,6 +2404,12 @@ export type SentinelClientMessage =
 	/** `force` is the hub's manual re-review: it overwrites an already-settled verdict. */
 	| { type: "retry_vuln_review"; id: string; force?: boolean }
 	| { type: "review_confirmed_vulns" }
+	/**
+	 * Open a new conversation that retests these findings: the agent re-runs each
+	 * record's POC and reports what it found on the record's timeline. Status,
+	 * severity and CVSS are left for the operator to change afterwards.
+	 */
+	| { type: "retest_vulns"; ids: string[] }
 	| { type: "list_assets"; filters?: SentinelAssetFilters; page?: number; pageSize?: number }
 	| { type: "get_asset"; id: string }
 	| { type: "update_asset"; id: string; patch: SentinelAssetUpdate }
@@ -2445,9 +2580,19 @@ export type SentinelClientMessage =
 	| { type: "engine_task_events"; taskId: string }
 	| { type: "engine_open_task_session"; taskId: string }
 	| { type: "engine_commander_events"; id: string }
-	| { type: "engine_report_snapshot"; id: string }
+	| { type: "engine_report_snapshot"; id: string; version?: number }
 	| { type: "list_doctrines" }
-	| { type: "save_doctrine"; input: { id?: string; name: string; text: string } }
+	| {
+			type: "save_doctrine";
+			input: {
+				id?: string;
+				name: string;
+				text: string;
+				nameHint?: string;
+				targetsHint?: string;
+				defaultCapabilities?: Partial<SentinelEngineCapabilities>;
+			};
+	  }
 	| { type: "delete_doctrine"; id: string }
 	| { type: "list_presets" }
 	/**
@@ -2520,6 +2665,9 @@ export type SentinelClientMessage =
 			page?: number;
 			pageSize?: number;
 			projectId?: string;
+			/** Keep only the worker sessions of this engineering run. */
+			engineId?: string;
+			taskId?: string;
 			search?: string;
 			mode?: SentinelSupervisorMode;
 			progress?: SentinelSupervisorProgress;
@@ -2530,6 +2678,17 @@ export type SentinelClientMessage =
 	| { type: "supervisor_advice_action"; id: string; action: "send" | "ignore" }
 	| { type: "save_supervisor_config"; config: SentinelSupervisorConfig }
 	| { type: "test_supervisor" }
+	/**
+	 * Turn engineering supervision on, off, or change its settings. null turns
+	 * it off: every worker session of the engine stops collecting and the
+	 * cross-task observer goes idle.
+	 */
+	| { type: "engine_supervision_set"; engineId: string; supervision: SentinelEngineSupervision | null }
+	/** Analyze the whole run now, regardless of the timer and the hourly budget. */
+	| { type: "engine_supervision_run_now"; engineId: string }
+	/** Every engine's supervision view; sent on connect and on request. */
+	| { type: "engine_supervision_state" }
+	| { type: "engine_supervision_advice_action"; engineId: string; id: string; action: "send" | "ignore" }
 	/**
 	 * Start business modeling in the viewed session. No payload: it only sends
 	 * the modeling instruction to the agent, which decides from what the project
@@ -2719,6 +2878,8 @@ export type SentinelServerMessage =
 	| { type: "vulns_purged"; count: number }
 	| { type: "vulns_export"; filename: string; markdown: string }
 	| { type: "vuln_review_result"; id: string; ok: boolean; error?: string }
+	/** A retest conversation was opened for these findings and its run has started. */
+	| { type: "vuln_retest_started"; sessionId: string; sessionPath: string; ids: string[]; count: number }
 	| {
 			type: "assets";
 			items: SentinelAssetSummary[];
@@ -2902,6 +3063,9 @@ export type SentinelServerMessage =
 			error?: string;
 	  }
 	| { type: "supervisor_test_result"; result: SentinelTestResult; raw?: string }
+	/** One engine's supervision changed; null means the run has none. */
+	| { type: "engine_supervision"; engineId: string; view: SentinelEngineSupervisionView | null }
+	| { type: "engine_supervision_list"; views: SentinelEngineSupervisionView[] }
 	| { type: "error"; message: string };
 
 /**
@@ -3431,6 +3595,12 @@ export interface SentinelDoctrineView {
 	name: string;
 	text: string;
 	builtin: boolean;
+	/** Placeholder of the 工程名称 field when this doctrine is picked; absent means the generic one. */
+	nameHint?: string;
+	/** Placeholder of the 目标清单 field; absent means the generic one. */
+	targetsHint?: string;
+	/** Capabilities a new run starts with when this doctrine is picked; absent means none. */
+	defaultCapabilities?: Partial<SentinelEngineCapabilities>;
 }
 
 /**
@@ -3499,6 +3669,16 @@ export interface SentinelEngineCreateInput {
 	limits: SentinelEngineLimits;
 	/** Defaults to `auto` when omitted, which is what engines predating it used. */
 	gateMode?: SentinelEngineGateMode;
+	/**
+	 * What the run's worker sessions may mount; every omitted switch is off,
+	 * which is how engines predating these switches ran.
+	 */
+	capabilities?: Partial<SentinelEngineCapabilities>;
 	/** When set, the engine is saved as scheduled instead of starting immediately. */
 	schedule?: SentinelEngineScheduleInput;
+	/**
+	 * Supervision for this run, chosen while it is created. Omitted or null
+	 * leaves it off; the run's page can turn it on or change it at any time.
+	 */
+	supervision?: SentinelEngineSupervision | null;
 }

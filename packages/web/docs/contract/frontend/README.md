@@ -9,7 +9,7 @@
 | [http-api.json](http-api.json) | 105 个 HTTP 操作，OpenAPI 3.0：每个操作要过哪几道门、每个参数和请求体的示例、每种状态码的响应结构和示例 |
 | [sentinel.postman_collection.json](sentinel.postman_collection.json) | Postman 集合：同样的 105 个操作按功能分组，每个请求的 Examples 里存着各种状态码的响应样例；最后一个分组是 WebSocket |
 | [sentinel.postman_environment.json](sentinel.postman_environment.json) | Postman 环境：下面 10 个变量 |
-| [websocket-messages.json](websocket-messages.json) | 不导入，查：352 种 WebSocket 消息的结构、样例和服务端会回什么 |
+| [websocket-messages.json](websocket-messages.json) | 不导入，查：354 种 WebSocket 消息的结构、样例和服务端会回什么 |
 | [schemas.generated.json](schemas.generated.json) | 不导入：上面几个文件里响应结构的来源，从后端的 TypeScript 类型生成，可以拿去做校验或生成类型 |
 
 菜单名以各工具当前版本为准。
@@ -57,13 +57,15 @@ ApiFox：
 
 三个 Cookie 都是 `HttpOnly` 的，前端代码读不到，也不需要读。前端只要认两个错误值：`未登录`（回登录页）和 `consent_required`（显示授权承诺页）。其余错误的 `error` 是给操作员看的句子，原样显示，不要按内容匹配。
 
+免密登录是另一种进门方式：管理员在「设置 → 安全」用 `POST /api/auth/passwordless` 存一个字符串（要带当前密码），之后谁打开 `GET /auth/auto/<字符串>` 都直接登录并被 `302` 到 `/`。这条路径不需要任何 Cookie，所以前端不用为它做什么——操作员打开链接，落地时 Cookie 已经在了，页面照常调 `/api/auth/session`。设置页在「安全」的「免密登录」子页里用 `GET /api/auth/passwordless` 取回字符串，拼上 `window.location.origin` 和前缀 `/auth/auto/` 显示完整链接；页面默认只遮住字符串那一段，复制按钮复制的始终是完整链接。字符串不对时回的是纯文本 `404`，不是 JSON。
+
 ## 哪些功能走 HTTP
 
 控制台的大部分功能走 WebSocket `/ws`：对话、项目、模型、权限、代理、漏洞、POC、工程、插件、设备等。走 HTTP 的是：
 
 | 功能 | 入口 |
 | --- | --- |
-| 账号、授权承诺、界面语言 | `/api/auth/*`、`/api/consent*`、`/api/ui-language` |
+| 账号、免密登录、授权承诺、界面语言 | `/api/auth/*`、`/auth/auto/{token}`、`/api/consent*`、`/api/ui-language` |
 | 对话附件上传、POC 包上传、文件夹下载 | `/api/upload`、`/api/pocs/import*`、`/api/folder-archives/{id}` |
 | 报告中心 | `/api/reports*` |
 | 资产批量导入和备注 | `/api/assets/*` |
@@ -72,6 +74,7 @@ ApiFox：
 | 安全检查 | `/api/security-checks/*` |
 | 凭据 | `/api/credentials/*` |
 | 工作链路 | `/api/work-processes/*` |
+| 容器安全监控 | `/api/container-security*` |
 
 有的路由会顺带向所有 WebSocket 连接广播一条消息（比如导入资产后广播 `assets_changed`、项目改名后广播 `projects`），这样的路由在说明里写了是哪一个。前端收到广播后自己重新拉数据。
 
@@ -97,8 +100,8 @@ ApiFox：
 
 | 位置 | 内容 |
 | --- | --- |
-| `messages.client.<消息名>` | 浏览器发给服务端的 230 种。`example` 是样例，直接改了值就能发；`schema` 是它的结构；`replies` 是服务端只回给这条连接的消息，`broadcasts` 是发给所有连接的消息，`failures` 是处理失败时回的 `error` 文案 |
-| `messages.server.<消息名>` | 服务端发给浏览器的 122 种。`sentWhen` 是什么情况下发出，`schema` 和 `example` 同上 |
+| `messages.client.<消息名>` | 浏览器发给服务端的 231 种。`example` 是样例，直接改了值就能发；`schema` 是它的结构；`replies` 是服务端只回给这条连接的消息，`broadcasts` 是发给所有连接的消息，`failures` 是处理失败时回的 `error` 文案 |
+| `messages.server.<消息名>` | 服务端发给浏览器的 123 种。`sentWhen` 是什么情况下发出，`schema` 和 `example` 同上 |
 | `$defs` | `schema` 引用的结构定义 |
 | `domains` | 21 个功能域，每种消息属于哪一个，完整说明在哪个文档 |
 

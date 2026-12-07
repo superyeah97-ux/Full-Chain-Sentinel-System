@@ -4,6 +4,7 @@
 
 ### Breaking Changes
 
+- Full system prompt replacements now retain the shared untrusted-content policy. Hosts using `projectTrusted: false` no longer load target or ancestor context instructions; operator configuration still loads.
 - Moved the published theme JSON Schema to `schemas/theme.schema.json` and made theme loading reject unknown top-level properties and unknown properties under `colors` or `export`. Update existing theme `$schema` references to the new path, define reusable custom colors under `vars`, and remove unsupported metadata.
 
 ### ZGAgent Rebrand
@@ -18,6 +19,7 @@
 
 ### Added
 
+- Added `requestOverridesByThinkingLevel` to `models.json` models and model overrides: extra request fields declared per pi thinking level, merged per level like `samplingParamsByThinkingLevel`. Hosts use it for endpoints that need a vendor-specific field to turn reasoning off
 - Exported `FileSettingsStorage` so embedded hosts can update SDK settings using the same file lock as sessions.
 - Added `baseToolsOverride` to `createAgentSession()` options so custom runtimes can replace built-in base tools (used by the Full Chain Sentinel web console to wrap the bash tool with an approval gate)
 - Added `customState` to `SessionInfo`: the latest `custom` entry's data per `customType`, read in the same pass that already computes `name` and `firstMessage`. A host that keeps per-session operator state in `custom` entries (the console's persistent goal and manual session status) can show it in a session list without opening every file a second time
@@ -28,6 +30,7 @@
 
 ### Changed
 
+- Added shared prompt injection boundaries for target evidence, secret disclosure, external POCs, delegated work and summaries, including default, custom and forced prompts.
 - Changed the `showHardwareCursor` setting to use only the terminal cursor instead of also drawing Pi's reverse-video cursor
 - Changed the CLI help description to the penetration-testing role and provider attribution headers to the `sentinel` identity
 - Changed the default model for `xiaomi` and the three `xiaomi-token-plan-*` providers to `mimo-v2.6-pro`: the live catalog marks the `mimo-v2.5` generation as deprecated

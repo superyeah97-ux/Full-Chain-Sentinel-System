@@ -17,11 +17,75 @@ import type { Readable } from "node:stream";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { embeddedDockerfile } from "./assets.ts";
 import { containerNetworkFlags, sidecarNetworkFlags } from "./container-network.ts";
+import { connectEgressWorker } from "./egress-network.ts";
 import { t } from "./i18n.ts";
 import type { SentinelContainerNetwork, SentinelSources } from "./protocol.ts";
 import { buildArgs } from "./sources.ts";
 
 export const SENTINEL_IMAGE = "sentinel:latest";
+
+/** What the console reports about one of its execs into a project work container. */
+export type ConsoleExecEvent =
+	| {
+			type: "start";
+			container: string;
+			kind: "bash" | "exec" | "terminal";
+			id: string;
+			command?: string;
+			cwd?: string;
+	  }
+	/** The exec's process is gone, so anything still carrying its marker outlived the command. */
+	| { type: "end"; container: string; id: string; endedAt: number };
+
+type ConsoleExecListener = (event: ConsoleExecEvent) => void;
+const consoleExecListeners = new Set<ConsoleExecListener>();
+
+/** Subscribe to the execs the console starts and ends, so container security can journal them. */
+export function onConsoleExec(listener: ConsoleExecListener): () => void {
+	consoleExecListeners.add(listener);
+	return () => {
+		consoleExecListeners.delete(listener);
+	};
+}
+
+/** Notify subscribers synchronously: a start just before the exec is spawned, an end once it is over. */
+export function recordConsoleExec(event: ConsoleExecEvent): void {
+	for (const listener of consoleExecListeners) {
+		try {
+			listener(event);
+		} catch {
+			// A security-journal subscriber must never break container execution.
+		}
+	}
+}
+
+/**
+ * A marker for one exec: the id is journaled with what it ran before the exec starts, and comes
+ * back as the `-e` arguments that put it on every process the exec starts.
+ */
+function markedExec(
+	container: string,
+	kind: "bash" | "exec",
+	command: string,
+	cwd?: string,
+): { id: string; env: string[] } {
+	const id = randomUUID();
+	recordConsoleExec({ type: "start", container, kind, id, command, ...(cwd ? { cwd } : {}) });
+	const name = kind === "bash" ? "SENTINEL_BASH_EXEC_ID" : "SENTINEL_EXEC_ID";
+	return { id, env: ["-e", `${name}=${id}`] };
+}
+
+/** Reports that a marked exec is over. Not for a detached one (`-d`), whose process outlives the call on purpose. */
+function endConsoleExec(container: string, id: string): void {
+	recordConsoleExec({ type: "end", container, id, endedAt: Date.now() });
+}
+
+/** The text a `sh -c` script and its positional parameters stand for, bounded. */
+function execCommandSummary(script: string, args: readonly string[]): string {
+	const head = script.slice(0, 4096);
+	const tail = args.length > 0 ? ` ${args.join(" ").slice(0, 2048)}` : "";
+	return `${head}${tail}`.trim();
+}
 
 /** Run the docker CLI, capturing output. Used by the container layer and the environment check. */
 export function runDocker(
@@ -177,7 +241,8 @@ export function execInContainer(
 	options: { stdin?: Buffer; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<{ code: number; stdout: string; stdoutBytes: Buffer; stderr: string }> {
 	return new Promise((resolve) => {
-		const child = spawn("docker", ["exec", "-i", containerName, "sh", "-c", script, "zg", ...args], {
+		const marker = markedExec(containerName, "exec", execCommandSummary(script, args));
+		const child = spawn("docker", ["exec", "-i", ...marker.env, containerName, "sh", "-c", script, "zg", ...args], {
 			stdio: [options.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 		});
 		const chunks: Buffer[] = [];
@@ -191,6 +256,7 @@ export function execInContainer(
 			settled = true;
 			if (timer) clearTimeout(timer);
 			options.signal?.removeEventListener("abort", onAbort);
+			endConsoleExec(containerName, marker.id);
 			const stdoutBytes = Buffer.concat(chunks);
 			resolve({ code, stdout: stdoutBytes.toString("utf-8"), stdoutBytes, stderr });
 		};
@@ -224,9 +290,16 @@ export function spawnInContainer(
 	script: string,
 	args: string[] = [],
 ): ChildProcessByStdio<null, Readable, Readable> {
-	return spawn("docker", ["exec", "-i", containerName, "sh", "-c", script, "zg", ...args], {
-		stdio: ["ignore", "pipe", "pipe"],
-	});
+	const marker = markedExec(containerName, "exec", execCommandSummary(script, args));
+	const child: ChildProcessByStdio<null, Readable, Readable> = spawn(
+		"docker",
+		["exec", "-i", ...marker.env, containerName, "sh", "-c", script, "zg", ...args],
+		{
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
+	child.once("close", () => endConsoleExec(containerName, marker.id));
+	return child;
 }
 
 /**
@@ -251,7 +324,9 @@ export async function createContainer(
 	 * ("conflicting options: dns and the network mode").
 	 */
 	resolvConfPath?: string,
+	secured: boolean | "allowlist" = false,
 ): Promise<{ ok: boolean; error?: string }> {
+	if (secured && !sidecar) return { ok: false, error: "禁止内网连接需要隔离网关" };
 	const mounts = ["-v", `${workDir}:/work`];
 	// The system prompt hands the model the host working directory (the session cwd),
 	// while every bash call runs in the container. Mount the same directory at that
@@ -270,7 +345,7 @@ export async function createContainer(
 		"-d",
 		"--name",
 		containerName,
-		...(sidecar ? sidecarNetworkFlags(sidecar) : containerNetworkFlags(network)),
+		...(sidecar ? sidecarNetworkFlags(sidecar, secured) : containerNetworkFlags(network)),
 		...(resolvConfPath ? ["-v", `${resolvConfPath}:/etc/resolv.conf:ro`] : []),
 		"-e",
 		"NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt",
@@ -284,6 +359,13 @@ export async function createContainer(
 		SENTINEL_IMAGE,
 	]);
 	if (result.code !== 0) return { ok: false, error: result.stderr.trim() };
+	if (sidecar && secured === "allowlist") {
+		try {
+			await connectEgressWorker(containerName, sidecar);
+		} catch (error) {
+			return { ok: false, error: error instanceof Error ? error.message : String(error) };
+		}
+	}
 	if (sidecar) await alignHostAlias(containerName, sidecar);
 	return { ok: true };
 }
@@ -348,18 +430,23 @@ export async function ensureContainer(
 	network: SentinelContainerNetwork,
 	sidecar?: string,
 	resolvConfPath?: string,
+	secured: boolean | "allowlist" = false,
 ): Promise<{ ok: boolean; created: boolean; error?: string }> {
 	const state = await runDocker(["inspect", "-f", "{{.State.Running}}", containerName], { timeoutMs: 15000 });
 	if (state.code !== 0) {
 		if (!(await hasImage())) {
 			return { ok: false, created: false, error: t("工具镜像尚未构建，请先构建镜像后再启动容器") };
 		}
-		const created = await createContainer(containerName, workDir, network, sidecar, resolvConfPath);
+		const created = await createContainer(containerName, workDir, network, sidecar, resolvConfPath, secured);
 		return { ok: created.ok, created: true, error: created.error };
 	}
-	if (state.stdout.trim() === "true") return { ok: true, created: false };
+	if (state.stdout.trim() === "true") {
+		if (sidecar && secured === "allowlist") await connectEgressWorker(containerName, sidecar);
+		return { ok: true, created: false };
+	}
 	const start = await runDocker(["start", containerName], { timeoutMs: 60000 });
 	if (start.code !== 0) return { ok: false, created: false, error: start.stderr.trim() };
+	if (sidecar && secured === "allowlist") await connectEgressWorker(containerName, sidecar);
 	if (sidecar) await alignHostAlias(containerName, sidecar);
 	return { ok: true, created: false };
 }
@@ -463,14 +550,20 @@ done
 
 function killContainerBashProcesses(containerName: string, marker: string): Promise<boolean> {
 	return new Promise((resolve) => {
-		const child = spawn("docker", ["exec", containerName, "sh", "-c", KILL_BASH_PROCESSES, "zg", marker], {
-			stdio: "ignore",
-		});
+		const marked = markedExec(containerName, "exec", execCommandSummary(KILL_BASH_PROCESSES, [marker]));
+		const child = spawn(
+			"docker",
+			["exec", ...marked.env, containerName, "sh", "-c", KILL_BASH_PROCESSES, "zg", marker],
+			{
+				stdio: "ignore",
+			},
+		);
 		let settled = false;
 		const finish = (ok: boolean) => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
+			endConsoleExec(containerName, marked.id);
 			resolve(ok);
 		};
 		// Docker itself can be unavailable. Do not make stopping a command wait
@@ -505,7 +598,8 @@ export function dockerBashOperations(containerName: string, options: { hostWorkD
 					return;
 				}
 				const workdir = options.hostWorkDir ? containerWorkPath(cwd, options.hostWorkDir) : cwd || "/work";
-				const marker = `SENTINEL_BASH_EXEC_ID=${randomUUID()}`;
+				const marked = markedExec(containerName, "bash", command, workdir);
+				const marker = `SENTINEL_BASH_EXEC_ID=${marked.id}`;
 				const child = spawn(
 					"docker",
 					[
@@ -536,6 +630,7 @@ export function dockerBashOperations(containerName: string, options: { hostWorkD
 					settled = true;
 					if (timer) clearTimeout(timer);
 					execOptions.signal?.removeEventListener("abort", onAbort);
+					endConsoleExec(containerName, marked.id);
 					if (error) reject(error);
 					else resolve({ exitCode: code ?? 1 });
 				};

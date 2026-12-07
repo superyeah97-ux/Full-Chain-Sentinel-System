@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { runDocker, SENTINEL_IMAGE } from "./docker.ts";
 import { GATEWAY_RUNTIME } from "./gateway-runtime.ts";
 import { t } from "./i18n.ts";
+import { applyGatewaySecurity, readNetworkSecurity, stageNetworkSecurity } from "./network-security.ts";
 import { freePort } from "./node-test.ts";
 import { buildOpenVpnProfile, openVpnHookScript } from "./openvpn.ts";
 import type { SentinelProxySettings } from "./protocol.ts";
@@ -39,6 +40,7 @@ async function stageGateway(
 ): Promise<{ directory: string; hash: string; port: number } | { error: string }> {
 	const directory = projectGatewayDir(agentDir, projectId);
 	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	stageNetworkSecurity(agentDir, projectId);
 	const portPath = join(directory, "port");
 	const secretPath = join(directory, "secret");
 	if (!existsSync(portPath)) writeFileSync(portPath, String(await freePort()), { mode: 0o600 });
@@ -46,10 +48,35 @@ async function stageGateway(
 	const port = Number(readFileSync(portPath, "utf8"));
 	const secret = readFileSync(secretPath, "utf8");
 	const files: Record<string, string> = { mode: settings?.mode ?? "off", "resolv.conf": "nameserver 127.0.0.11\n" };
+	const security = readNetworkSecurity(agentDir, projectId);
 	let imageId = "";
 	if (settings?.mode === "simple" || settings?.mode === "subscription") {
 		const built = buildSingboxConfig(settings, { port, secret });
 		if (!built.config) return { error: built.error ?? t("代理配置生成失败") };
+		if (security.enabled && security.mode !== "allowlist") {
+			const config = JSON.parse(built.config) as { route: { rules: Record<string, unknown>[]; final: string } };
+			// Reject original private destinations before a remote proxy can resolve them.
+			const exceptions = security.allow.map((rule) => ({
+				ip_cidr: [rule.cidr],
+				...(rule.protocol !== "any" ? { network: rule.protocol } : {}),
+				...(rule.ports
+					? {
+							port_range: [
+								rule.ports.includes("-") ? rule.ports.replace("-", ":") : `${rule.ports}:${rule.ports}`,
+							],
+						}
+					: {}),
+				outbound: settings.routePrivateDirect ? "direct" : config.route.final,
+			}));
+			config.route.rules = [
+				{ action: "sniff" },
+				{ action: "resolve" },
+				...exceptions,
+				{ ip_is_private: true, action: "reject" },
+				...config.route.rules.filter((rule) => rule.action !== "sniff" && !rule.ip_is_private),
+			];
+			built.config = JSON.stringify(config);
+		}
 		files["config.json"] = built.config;
 		const image = await runDocker(["image", "inspect", "--format", "{{.Id}}", settings.image], { timeoutMs: 15000 });
 		if (image.code !== 0) return { error: t("代理镜像尚未拉取") };
@@ -131,6 +158,10 @@ export async function ensureGateway(
 				"NET_RAW",
 				"--sysctl",
 				"net.ipv4.conf.all.src_valid_mark=1",
+				"--sysctl",
+				"net.ipv4.ip_forward=1",
+				"--sysctl",
+				"net.ipv6.conf.all.forwarding=1",
 				...(existsSync("/dev/net/tun") ? ["--device", "/dev/net/tun"] : []),
 				"-p",
 				`127.0.0.1::${staged.port}`,
@@ -177,8 +208,9 @@ export async function ensureGateway(
 		timeoutMs: 15000,
 	});
 	if (current.code === 0 && current.stdout.trim() === staged.hash) {
+		await applyGatewaySecurity(agentDir, project.id, project.container);
 		await ensureTrafficRuntime(agentDir, project, sidecar);
-		return { ok: true, sidecar, resolvConfPath: resolver };
+		return { ok: true, sidecar, resolvConfPath: workerResolver(agentDir, project.id, resolver) };
 	}
 	// Validate before disturbing the old client or pausing any project processes.
 	if (settings?.mode === "simple" || settings?.mode === "subscription") {
@@ -218,6 +250,11 @@ export async function ensureGateway(
 			return { ok: false, error: t("网关切换状态未知，项目保持暂停；请检查 Docker 后重新启动项目") };
 	}
 	if (pause) {
+		try {
+			await applyGatewaySecurity(agentDir, project.id, project.container);
+		} catch (error) {
+			return { ok: false, error: error instanceof Error ? error.message : String(error) };
+		}
 		const resumed = await runDocker(["unpause", project.container], { timeoutMs: 15000 });
 		if (resumed.code !== 0) return { ok: false, error: t("项目进程恢复失败，请检查 Docker 状态") };
 	}
@@ -236,6 +273,14 @@ export async function ensureGateway(
 			{ mode: 0o600 },
 		);
 	}
+	await applyGatewaySecurity(agentDir, project.id, project.container);
 	await ensureTrafficRuntime(agentDir, project, sidecar);
-	return { ok: true, sidecar, resolvConfPath: resolver };
+	return { ok: true, sidecar, resolvConfPath: workerResolver(agentDir, project.id, resolver) };
+}
+
+function workerResolver(agentDir: string, id: string, fallback: string): string {
+	if (readNetworkSecurity(agentDir, id).mode !== "allowlist") return fallback;
+	const path = join(projectGatewayDir(agentDir, id), "worker-resolv.conf");
+	writeFileSync(path, "nameserver 10.254.254.1\noptions timeout:5 attempts:2\n", { mode: 0o644 });
+	return path;
 }
