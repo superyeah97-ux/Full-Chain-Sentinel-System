@@ -29,6 +29,7 @@ import {
 } from "antd";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MitmStatus } from "../../../src/mitm-types.ts";
+import { setWebFuzzProtocol, webFuzzProtocol } from "../../../src/webfuzz-protocol.ts";
 import { webFuzzTarget } from "../../../src/webfuzz-target.ts";
 import type { WebFuzzRequest, WebFuzzResult, WebFuzzState, WebFuzzTab } from "../../../src/webfuzz-types.ts";
 import { getLanguage } from "../i18n.ts";
@@ -291,14 +292,19 @@ export function WebFuzzResponse({ result }: { result: WebFuzzResult | null }) {
 export function WebFuzzPage({
 	project,
 	initialFlowId,
+	initialRequest,
 	onImportConsumed,
 }: {
 	project: { id: string; name: string } | null;
+	/** A MITM flow to open in a new tab when the page opens; it is read from the MITM center's records. */
 	initialFlowId?: string;
+	/** A request made out of a record elsewhere (the traffic audit's), opened in a new tab as it is. */
+	initialRequest?: WebFuzzRequest;
 	onImportConsumed?: () => void;
 }) {
 	const projectId = project?.id;
 	const [flowId] = useState(initialFlowId);
+	const [handed] = useState(initialRequest);
 	const consumed = useRef(onImportConsumed);
 	consumed.current = onImportConsumed;
 	const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -346,26 +352,19 @@ export function WebFuzzPage({
 				latest.current = next;
 				setWorkspace(next);
 				setHistory(data.history);
-				if (flowId) {
+				// Either way in — a MITM flow read here, or a request another page made — ends in a tab of its own.
+				if (flowId || handed) {
 					setImporting(true);
 					try {
 						if (next.tabs.length >= 20)
-							throw new Error(
-								tx(
-									"标签已满，请先关闭一个标签再从 MITM 导入。",
-									"Close a tab before importing from MITM (20 tab limit).",
-								),
-							);
-						const request = await api<WebFuzzRequest>("/webfuzz/import", projectId, { flowId }, controller.signal);
-						if (controller.signal.aborted) return;
-						const current = latest.current!;
-						if (current.tabs.length >= 20) throw new Error(tx("最多保留 20 个标签，请先关闭一个。", "Up to 20 tabs. Close one first."));
-						const tab = newTab(request);
-						tab.name = tx("MITM 导入", "MITM import");
-						const imported = { tabs: [...current.tabs, tab], activeId: tab.id };
-						dirty.current = true;
-						latest.current = imported;
-						setWorkspace(imported);
+							throw new Error(tx("标签已满，请先关闭一个标签再导入。", "Close a tab before importing (20 tab limit)."));
+						if (flowId) {
+							const request = await api<WebFuzzRequest>("/webfuzz/import", projectId, { flowId }, controller.signal);
+							if (controller.signal.aborted) return;
+							openImported(request, tx("MITM 导入", "MITM import"));
+						} else if (handed) {
+							openImported(handed, tx("流量审计导入", "Traffic import"));
+						}
 					} catch (cause) {
 						if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
 					}
@@ -438,6 +437,17 @@ export function WebFuzzPage({
 		if (result) setResults((prev) => ({ ...prev, [next.id]: result }));
 		setHistoryOpen(false);
 	}
+	/** A request from outside the workspace, in a tab of its own — the one shown. */
+	function openImported(request: WebFuzzRequest, name: string) {
+		const current = latest.current!;
+		if (current.tabs.length >= 20) throw new Error(tx("最多保留 20 个标签，请先关闭一个。", "Up to 20 tabs. Close one first."));
+		const tab = newTab(request);
+		tab.name = name;
+		const imported = { tabs: [...current.tabs, tab], activeId: tab.id };
+		dirty.current = true;
+		latest.current = imported;
+		setWorkspace(imported);
+	}
 	async function send() {
 		if (!projectId || !tab || busyTab) return;
 		const current = tab;
@@ -471,6 +481,8 @@ export function WebFuzzPage({
 			</Page>
 		);
 	const result = tab ? (results[tab.id] ?? null) : null;
+	// Which version goes out is whatever the request line says, so the switch follows manual edits too.
+	const protocol = tab ? webFuzzProtocol(tab.raw) : undefined;
 	let resolvedTarget = "";
 	if (tab) {
 		try {
@@ -588,6 +600,16 @@ export function WebFuzzPage({
 						>
 							HTTPS
 						</Checkbox>
+						<Segmented
+							size="small"
+							aria-label={tx("HTTP 版本", "HTTP version")}
+							value={protocol ?? "HTTP/1.1"}
+							disabled={busyTab === tab.id}
+							onChange={(version) =>
+								edit({ raw: setWebFuzzProtocol(tab.raw, version === "HTTP/2" ? "HTTP/2" : "HTTP/1.1") })
+							}
+							options={["HTTP/1.1", "HTTP/2"]}
+						/>
 						<span className="webfuzz-target" title={resolvedTarget}>
 							{resolvedTarget || tx("在请求头中填写 Host", "Enter Host in the request headers")}
 						</span>
@@ -682,7 +704,7 @@ export function WebFuzzPage({
 							<div className="webfuzz-panel__head">
 								<span>
 									<b>{tx("请求", "Request")}</b>
-									<span className="webfuzz-panel__meta">HTTP/1.1</span>
+									<span className="webfuzz-panel__meta">{protocol ?? "HTTP/1.1"}</span>
 								</span>
 								<Button
 									type="text"
@@ -711,10 +733,15 @@ export function WebFuzzPage({
 								onChange={(raw) => edit({ raw })}
 							/>
 							<div className="webfuzz-panel__foot">
-								{tx(
-									"目标取自 Host；勾选 HTTPS 启用 TLS。长行自动折行。",
-									"Target follows Host; HTTPS enables TLS. Long lines wrap automatically.",
-								)}
+								{protocol === "HTTP/2"
+									? tx(
+											"按 HTTP/2 发送：Host 用作 :authority，连接级请求头不发送，请求头名转为小写；目标仍取自 Host。",
+											"Sent as HTTP/2: Host becomes :authority, connection headers are dropped and header names are lowercased. The target still follows Host.",
+										)
+									: tx(
+											"目标取自 Host；勾选 HTTPS 启用 TLS。长行自动折行。",
+											"Target follows Host; HTTPS enables TLS. Long lines wrap automatically.",
+										)}
 							</div>
 						</section>
 						<section className="webfuzz-panel">
@@ -728,7 +755,7 @@ export function WebFuzzPage({
 												{result.response.status} {result.response.reason}
 											</Tag>
 											<span className="webfuzz-panel__meta">
-												{Math.round(result.timings.totalMs)} ms · {size(result.response.size)}
+												{result.response.proto} · {Math.round(result.timings.totalMs)} ms · {size(result.response.size)}
 											</span>
 										</>
 									) : null}

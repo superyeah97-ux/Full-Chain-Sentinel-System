@@ -6,8 +6,8 @@
 
 | 方向 | 消息种类 | 文档里的叫法 |
 | --- | --- | --- |
-| 浏览器 → 服务端 | 231 种 | 上行消息 |
-| 服务端 → 浏览器 | 123 种 | 下行消息 |
+| 浏览器 → 服务端 | 253 种 | 上行消息 |
+| 服务端 → 浏览器 | 136 种 | 下行消息 |
 
 每条消息是一个 JSON 对象，一帧一条。`type` 是消息名，其余字段平铺在同一层。
 
@@ -22,12 +22,15 @@
 | [子代理](subagents.md) | 4 | 4 |
 | [模型与角色](models.md) | 10 | 5 |
 | [守门配置与守门审计](gatekeeper.md) | 5 | 4 |
+| [规则模式的危险命令规则](command-rules.md) | 3 | 2 |
+| [打法库](playbooks.md) | 4 | 2 |
 | [权限、通知、预设 Agent 与指挥思路](permissions-presets.md) | 14 | 11 |
 | [环境检查、镜像与构建源](environment.md) | 6 | 5 |
 | [代理与出口](proxy.md) | 12 | 5 |
+| [执行器](executors.md) | 10 | 2 |
 | [项目](projects.md) | 7 | 1 |
 | [文件与终端](files-terminal.md) | 13 | 12 |
-| [漏洞](vulns.md) | 11 | 11 |
+| [漏洞](vulns.md) | 14 | 15 |
 | [资产库](assets.md) | 6 | 7 |
 | [资产测绘与 Web 搜索配置](discovery.md) | 9 | 4 |
 | [POC 库与订阅](pocs.md) | 8 | 5 |
@@ -35,10 +38,10 @@
 | [安卓与 iOS 设备](devices.md) | 14 | 2 |
 | [凭证、报告开关与 MCP 服务器](credentials-mcp.md) | 8 | 2 |
 | [代码情报](code-intel.md) | 19 | 8 |
-| [工程模式](engine.md) | 19 | 7 |
+| [工程模式](engine.md) | 22 | 11 |
 | [插件与插件主机](plugins.md) | 20 | 9 |
-| [监督](supervisor.md) | 15 | 11 |
-| 合计 | 235 | 125 |
+| [监督](supervisor.md) | 11 | 9 |
+| 合计 | 254 | 137 |
 
 ## 每份文档的结构
 

@@ -1,25 +1,29 @@
 import { BuildOutlined, ContainerOutlined, MessageOutlined } from "@ant-design/icons";
-import { Badge, Button, Card, Progress, Skeleton, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
+import { Badge, Button, Card, Progress, Skeleton, Table, Tag, Typography } from "antd";
 import { getLanguage, t } from "../i18n.ts";
-import { MetricStrip, type MetricItem } from "../ui/MetricStrip.tsx";
-import { Page } from "../ui/Page.tsx";
+import { ProjectEgressIp } from "../shell/ProjectEgressIp.tsx";
+import { ProjectSwitcher } from "../shell/ProjectSwitcher.tsx";
 import type {
 	SentinelEngine,
 	SentinelGateDecision,
+	SentinelMode,
 	SentinelPageId,
 	SentinelProjectInfo,
+	SentinelProxyConfigView,
 	SentinelVulnStats,
 	SentinelVulnSummary,
 	SessionInfoView,
 } from "../types.ts";
 import {
-	SENTINEL_GATE_APPROVAL_LABELS,
 	SENTINEL_GATE_DECISION_LABELS,
+	SENTINEL_MODE_LABELS,
 	SENTINEL_VULN_SEVERITIES,
 	SENTINEL_VULN_SEVERITY_LABELS,
 } from "../types.ts";
-import { DECISION_COLORS } from "./GateAuditPage.tsx";
+import { type MetricItem, MetricStrip } from "../ui/MetricStrip.tsx";
+import { Page } from "../ui/Page.tsx";
+import { approvalLabel, DECISION_COLORS } from "./GateAuditPage.tsx";
 import { ReviewChip, SEVERITY_COLORS } from "./VulnPage.tsx";
 import "./dashboard.css";
 
@@ -28,6 +32,16 @@ const tx = (zh: string, en: string) => (getLanguage() === "en" ? en : zh);
 
 /** How many rows each of the two streams shows; the pages behind them hold the rest. */
 const STREAM_LIMIT = 10;
+
+/** The mode tag's colour, one per execution mode. */
+const MODE_COLORS: Record<SentinelMode, string> = {
+	review: "default",
+	ai: "purple",
+	auto: "blue",
+	"rule-block": "gold",
+	"rule-ai": "gold",
+	"rule-ask": "gold",
+};
 
 function pad(value: number): string {
 	return String(value).padStart(2, "0");
@@ -119,7 +133,7 @@ const commandColumns: TableColumnsType<SentinelGateDecision> = [
 		title: t("方式"),
 		key: "approval",
 		width: 96,
-		render: (_, row) => <Tag variant="filled">{SENTINEL_GATE_APPROVAL_LABELS[row.approval]}</Tag>,
+		render: (_, row) => <Tag variant="filled">{approvalLabel(row)}</Tag>,
 	},
 	{
 		/* The verdict and the reason share a column: a red tag, then why it was blocked. */
@@ -150,6 +164,13 @@ const commandColumns: TableColumnsType<SentinelGateDecision> = [
 
 export interface DashboardPageProps {
 	project: SentinelProjectInfo | null;
+	/** Every project: the page title is the switcher, so this page is where a project changes. */
+	projects: SentinelProjectInfo[];
+	proxyConfig: SentinelProxyConfigView;
+	/** A run owns the container; creating or switching stays allowed but is explained. */
+	busy: boolean;
+	mode: SentinelMode;
+	connected: boolean;
 	sessions: SessionInfoView[];
 	runningSessions: string[];
 	engines: SentinelEngine[];
@@ -162,10 +183,18 @@ export interface DashboardPageProps {
 	loading: boolean;
 	onNavigate: (page: SentinelPageId) => void;
 	onOpenSession: (path: string) => void;
+	onSwitchProject: (id: string) => void;
+	onCreateProject: (name: string, proxyId?: string | null, proxyNode?: string) => Promise<string | null>;
+	onManageProjects: () => void;
 }
 
 export function DashboardPage({
 	project,
+	projects,
+	proxyConfig,
+	busy,
+	mode,
+	connected,
 	sessions,
 	runningSessions,
 	engines,
@@ -176,6 +205,9 @@ export function DashboardPage({
 	loading,
 	onNavigate,
 	onOpenSession,
+	onSwitchProject,
+	onCreateProject,
+	onManageProjects,
 }: DashboardPageProps) {
 	const projectEngines = engines.filter((engine) => engine.projectId === project?.id);
 	const runningTasks = projectEngines.flatMap((engine) =>
@@ -190,7 +222,10 @@ export function DashboardPage({
 	const recent = [...sessions].sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified)).slice(0, 6);
 	const projectRunning = project?.state === "running";
 	const summary = !project
-		? tx("选择或创建项目，开始管理测试任务与证据。", "Select or create a project to manage testing tasks and evidence.")
+		? tx(
+				"选择或创建项目，开始管理测试任务与证据。",
+				"Select or create a project to manage testing tasks and evidence.",
+			)
 		: !projectRunning
 			? tx(
 					"项目容器尚未运行，前往项目页启动后继续测试。",
@@ -217,11 +252,13 @@ export function DashboardPage({
 	const activeRows = [
 		...runningTasks.map(({ task, engine }) => {
 			const session = task.sessionId ? sessionById.get(task.sessionId) : undefined;
-			const kind = tx("工程任务", "Engine task");
+			const kind = tx("工程成员", "Engine member");
 			return {
 				key: `task:${task.id}`,
 				name: task.title,
-				meta: task.startedAt ? `${kind} · ${formatWhen(task.startedAt)} ${tx("开始", "started")}` : `${kind} · ${engine.name}`,
+				meta: task.startedAt
+					? `${kind} · ${formatWhen(task.startedAt)} ${tx("开始", "started")}`
+					: `${kind} · ${engine.name}`,
 				path: session?.path ?? null,
 			};
 		}),
@@ -255,7 +292,21 @@ export function DashboardPage({
 	return (
 		<Page
 			className="dashboard"
-			title={project?.name ?? t("授权渗透测试工作台")}
+			title={
+				project ? (
+					<ProjectSwitcher
+						projects={projects}
+						activeProject={project}
+						busy={busy}
+						proxyConfig={proxyConfig}
+						onSwitch={onSwitchProject}
+						onCreate={onCreateProject}
+						onManage={onManageProjects}
+					/>
+				) : (
+					t("授权渗透测试工作台")
+				)
+			}
 			description={loading ? tx("正在读取项目状态…", "Loading project status…") : summary}
 			extra={
 				<>
@@ -275,6 +326,7 @@ export function DashboardPage({
 		>
 			{project ? (
 				<div className="dashboard__project-meta">
+					{connected ? <Tag color={MODE_COLORS[mode]}>{SENTINEL_MODE_LABELS[mode]}</Tag> : null}
 					<Badge
 						status={loading ? "default" : projectRunning ? "success" : "warning"}
 						text={
@@ -286,6 +338,10 @@ export function DashboardPage({
 						}
 					/>
 					<code title={project.container || project.cwd}>{project.container || project.cwd}</code>
+					<span className="dashboard__meta-sep" aria-hidden="true">
+						·
+					</span>
+					<ProjectEgressIp key={project.id} projectId={project.id} connected={connected} />
 				</div>
 			) : null}
 
@@ -293,51 +349,6 @@ export function DashboardPage({
 				items={metricItems}
 				note={latestAt > 0 ? tx(`更新于 ${formatWhen(latestAt)}`, `Updated ${formatWhen(latestAt)}`) : undefined}
 			/>
-
-			<div className="dashboard__cols dashboard__cols--2">
-				<Card
-					size="small"
-					title={tx("Agent 提交的漏洞", "Agent-submitted findings")}
-					extra={
-						<Button type="link" size="small" onClick={() => onNavigate("vulns")}>
-							{tx("查看全部", "View all")}
-						</Button>
-					}
-				>
-					<Table
-						rowKey="id"
-						size="small"
-						tableLayout="fixed"
-						loading={loading}
-						columns={vulnColumns}
-						dataSource={vulns.slice(0, STREAM_LIMIT)}
-						pagination={false}
-						scroll={{ x: 608 }}
-						locale={{ emptyText: tx("暂无漏洞记录", "No findings yet") }}
-					/>
-				</Card>
-				<Card
-					size="small"
-					title={tx("审批命令", "Command approvals")}
-					extra={
-						<Button type="link" size="small" onClick={() => onNavigate("gates")}>
-							{tx("查看全部", "View all")}
-						</Button>
-					}
-				>
-					<Table
-						rowKey="id"
-						size="small"
-						tableLayout="fixed"
-						loading={loading}
-						columns={commandColumns}
-						dataSource={gateDecisions.slice(0, STREAM_LIMIT)}
-						pagination={false}
-						scroll={{ x: 652 }}
-						locale={{ emptyText: tx("暂无审批命令", "No judged commands yet") }}
-					/>
-				</Card>
-			</div>
 
 			<div className="dashboard__cols dashboard__cols--3">
 				<Card size="small" title={tx("运行状态", "Runtime")}>
@@ -368,7 +379,10 @@ export function DashboardPage({
 							) : (
 								<Text type="secondary">
 									{runningCount > 0
-										? tx("工程任务正在运行，可前往工程查看详情。", "Engine tasks are running. Open engines for details.")
+										? tx(
+												"工程成员正在运行，可前往工程查看详情。",
+												"Engine members are running. Open engines for details.",
+											)
 										: tx("当前没有运行中的任务。", "No tasks are running.")}
 								</Text>
 							)}
@@ -457,7 +471,9 @@ export function DashboardPage({
 											{SENTINEL_VULN_SEVERITY_LABELS[severity]}
 										</Tag>
 										<Progress
-											percent={vulnStats.total ? (vulnStats.bySeverity[severity] / vulnStats.total) * 100 : 0}
+											percent={
+												vulnStats.total ? (vulnStats.bySeverity[severity] / vulnStats.total) * 100 : 0
+											}
 											showInfo={false}
 											size="small"
 										/>
@@ -481,6 +497,51 @@ export function DashboardPage({
 							</div>
 						</div>
 					)}
+				</Card>
+			</div>
+
+			<div className="dashboard__cols dashboard__cols--2">
+				<Card
+					size="small"
+					title={tx("Agent 提交的漏洞", "Agent-submitted findings")}
+					extra={
+						<Button type="link" size="small" onClick={() => onNavigate("vulns")}>
+							{tx("查看全部", "View all")}
+						</Button>
+					}
+				>
+					<Table
+						rowKey="id"
+						size="small"
+						tableLayout="fixed"
+						loading={loading}
+						columns={vulnColumns}
+						dataSource={vulns.slice(0, STREAM_LIMIT)}
+						pagination={false}
+						scroll={{ x: 608 }}
+						locale={{ emptyText: tx("暂无漏洞记录", "No findings yet") }}
+					/>
+				</Card>
+				<Card
+					size="small"
+					title={tx("审批命令", "Command approvals")}
+					extra={
+						<Button type="link" size="small" onClick={() => onNavigate("gates")}>
+							{tx("查看全部", "View all")}
+						</Button>
+					}
+				>
+					<Table
+						rowKey="id"
+						size="small"
+						tableLayout="fixed"
+						loading={loading}
+						columns={commandColumns}
+						dataSource={gateDecisions.slice(0, STREAM_LIMIT)}
+						pagination={false}
+						scroll={{ x: 652 }}
+						locale={{ emptyText: tx("暂无审批命令", "No judged commands yet") }}
+					/>
 				</Card>
 			</div>
 		</Page>

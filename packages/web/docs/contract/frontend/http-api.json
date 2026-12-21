@@ -2,8 +2,8 @@
 	"openapi": "3.0.3",
 	"info": {
 		"title": "全链哨兵 Web 控制台 HTTP 接口",
-		"version": "2.3.8",
-		"description": "全链哨兵 Web 控制台的 HTTP 接口，给前端开发用。可以导入 ApiFox 或 Postman，导入方法见 docs/contract/frontend/README.md。\n\n这份文档由 scripts/generate-contract-api.mjs 生成：说明、状态码、参数和请求示例来自手写的 openapi.yaml，响应和请求体的精确结构来自后端的 TypeScript 类型。\n\nWebSocket `/ws` 的 360 种消息不在这里，见同目录的 websocket-messages.json 和 docs/contract/websocket/ 下的各功能域文档。\n\n这份文档只覆盖 HTTP。每个请求依次经过三道门，任何一道没过都到不了接口本身：\n\n1. **入口串**：除了标明「不需要入口 Cookie」的路径，不带 `sentinel-gate` Cookie 的请求一律回\n   `404`，正文是纯文本 `Not Found\\n`。打开启动日志里的入口地址 `/<入口串>` 会得到 `302` 到 `/`，\n   并下发这个 Cookie。\n2. **会话 Cookie**：`/api/*`（除登录相关的几条）和插件图标需要 `sentinel-auth` Cookie，否则回\n   `401`，正文 `{\"error\":\"未登录\"}`。\n3. **授权承诺**：账号还没接受首次使用的授权承诺时，已登录的请求访问 `/api/*` 回 `403`，正文\n   `{\"error\":\"consent_required\"}`。\n\n管理员还可以在「设置 → 安全」开启**免密登录**：一个自定义或随机生成的字符串，打开\n`/auth/auto/<字符串>` 即直接登录。这条路径在三道门之前处理，不需要入口 Cookie 和会话 Cookie；\n字符串不对、免密登录未开启或请求方法不是 `GET` 时，回和入口串一样的纯文本 `404`。\n\n通用约定：\n\n- JSON 响应的 `Content-Type` 是 `application/json; charset=utf-8`。出错的正文都是 `{\"error\": \"…\"}`，\n  `error` 是给操作员看的完整句子，按当前界面语言生成（少数路由固定为中文或英文）。\n- 没有匹配到任何路由的路径返回前端页面 `index.html`（`200`，`text/html`），这是单页应用的路由回退。\n  所以对一条存在的 API 路径用了不支持的请求方法时，多数情况下得到的不是 `405`，而是 `200` 的 HTML 页面；\n  只有文档里列出了 `405` 的路由会明确拒绝。\n- 路径里带查询参数 `projectId` 的路由都要求它是**当前项目**的 ID：项目在请求期间被切换时回 `409`。\n\n响应和请求体的精确结构不在这份文件里手写。写成 `schema: { x-schema: Http.某名称 }` 的地方，结构由后端的\nTypeScript 类型生成，`Http.某名称` 是 `docs/contract/frontend/schemas.generated.json` 里根的名字。\n`docs/contract/frontend/http-api.json` 把这两样合在一起，并带上示例，是可以导入 ApiFox 或 Postman 的那一份。\n"
+		"version": "2.3.10",
+		"description": "全链哨兵 Web 控制台的 HTTP 接口，给前端开发用。可以导入 ApiFox 或 Postman，导入方法见 docs/contract/frontend/README.md。\n\n这份文档由 scripts/generate-contract-api.mjs 生成：说明、状态码、参数和请求示例来自手写的 openapi.yaml，响应和请求体的精确结构来自后端的 TypeScript 类型。\n\nWebSocket `/ws` 的 391 种消息不在这里，见同目录的 websocket-messages.json 和 docs/contract/websocket/ 下的各功能域文档。\n\n这份文档只覆盖 HTTP。每个请求依次经过三道门，任何一道没过都到不了接口本身：\n\n1. **入口串**：除了标明「不需要入口 Cookie」的路径，不带 `sentinel-gate` Cookie 的请求一律回\n   `404`，正文是纯文本 `Not Found\\n`。打开启动日志里的入口地址 `/<入口串>` 会得到 `302` 到 `/`，\n   并下发这个 Cookie。\n2. **会话 Cookie**：`/api/*`（除登录相关的几条）和插件图标需要 `sentinel-auth` Cookie，否则回\n   `401`，正文 `{\"error\":\"未登录\"}`。\n3. **授权承诺**：账号还没接受首次使用的授权承诺时，已登录的请求访问 `/api/*` 回 `403`，正文\n   `{\"error\":\"consent_required\"}`。\n\n管理员还可以在「设置 → 安全」开启**免密登录**：一个自定义或随机生成的字符串，打开\n`/auth/auto/<字符串>` 即直接登录。这条路径在三道门之前处理，不需要入口 Cookie 和会话 Cookie；\n字符串不对、免密登录未开启或请求方法不是 `GET` 时，回和入口串一样的纯文本 `404`。\n\n通用约定：\n\n- JSON 响应的 `Content-Type` 是 `application/json; charset=utf-8`。出错的正文都是 `{\"error\": \"…\"}`，\n  `error` 是给操作员看的完整句子，按当前界面语言生成（少数路由固定为中文或英文）。\n- 没有匹配到任何路由的路径返回前端页面 `index.html`（`200`，`text/html`），这是单页应用的路由回退。\n  所以对一条存在的 API 路径用了不支持的请求方法时，多数情况下得到的不是 `405`，而是 `200` 的 HTML 页面；\n  只有文档里列出了 `405` 的路由会明确拒绝。\n- 路径里带查询参数 `projectId` 的路由都要求它是**当前项目**的 ID：项目在请求期间被切换时回 `409`。\n\n响应和请求体的精确结构不在这份文件里手写。写成 `schema: { x-schema: Http.某名称 }` 的地方，结构由后端的\nTypeScript 类型生成，`Http.某名称` 是 `docs/contract/frontend/schemas.generated.json` 里根的名字。\n`docs/contract/frontend/http-api.json` 把这两样合在一起，并带上示例，是可以导入 ApiFox 或 Postman 的那一份。\n"
 	},
 	"servers": [
 		{
@@ -47,6 +47,9 @@
 			"name": "模型"
 		},
 		{
+			"name": "工程"
+		},
+		{
 			"name": "报告中心"
 		},
 		{
@@ -75,6 +78,9 @@
 		},
 		{
 			"name": "安全检查"
+		},
+		{
+			"name": "网络工具"
 		},
 		{
 			"name": "凭据"
@@ -169,6 +175,14 @@
 				"responses": {
 					"200": {
 						"description": "图标本身。",
+						"headers": {
+							"Content-Security-Policy": {
+								"schema": {
+									"type": "string"
+								},
+								"description": "固定值 `default-src 'none'; style-src 'unsafe-inline'; sandbox`。图标是插件提供的文件：放在 `<img>` 里时 SVG 不执行脚本，但当成页面打开时它是控制台源下的文档，所以让它在哪里打开都是不能运行脚本的沙箱。"
+							}
+						},
 						"content": {
 							"image/svg+xml": {},
 							"image/png": {}
@@ -219,6 +233,14 @@
 				"responses": {
 					"200": {
 						"description": "插件主机返回的内容。",
+						"headers": {
+							"Content-Security-Policy": {
+								"schema": {
+									"type": "string"
+								},
+								"description": "固定值 `sandbox allow-scripts; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`。界面是插件提供的第三方脚本，却由控制台自己的源提供：沙箱不能只靠嵌入它的 iframe 的属性，这个地址被当成独立页面打开时同样是沙箱，读不到控制台的 Cookie；它只加载本站的文件，不请求别的主机。"
+							}
+						},
 						"content": {
 							"application/octet-stream": {}
 						}
@@ -1142,7 +1164,7 @@
 				"summary": "健康检查",
 				"responses": {
 					"200": {
-						"description": "`ok` 总是 `true`。`sessionId` 是当前选中的对话的 ID，没有时是 `null`。`mode` 是命令执行的审批方式：`review` 由操作员审批，`ai` 由守门模型判定，`auto` 直接执行。",
+						"description": "`ok` 总是 `true`。`sessionId` 是当前选中的对话的 ID，没有时是 `null`。`mode` 是命令执行的审批方式：`review` 由操作员审批，`ai` 由守门模型判定，`auto` 直接执行，三种规则模式先过危险命令规则——`rule-block` 拦下命中的命令，`rule-ai` 把命中交给守门模型，`rule-ask` 把命中放进审批队列。",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1160,7 +1182,10 @@
 											"enum": [
 												"review",
 												"ai",
-												"auto"
+												"auto",
+												"rule-block",
+												"rule-ai",
+												"rule-ask"
 											]
 										}
 									},
@@ -2153,7 +2178,7 @@
 					"容器安全"
 				],
 				"summary": "读取当前项目的容器安全监控配置及运行状态",
-				"description": "按项目手动开启，默认关闭。开启后控制台为该项目启动一个旁路采集容器（共享宿主机 PID 命名空间、无网络、仅 `SYS_PTRACE`、`DAC_READ_SEARCH` 与 `CAP_KILL`，不受 Docker 默认 AppArmor 配置约束），周期采样工作容器的进程与关键文件，并与控制台自己执行过的命令对账。读取时顺带处理尚未对账的新样本。`state` 为 `disabled`（未开启）、`stopped`（工作容器未运行）、`starting`（采集器已启动、尚无样本）、`running`、`error`（启动失败、采集容器未运行、采集器报错，或读不到进程的环境变量，此时 `sensor.unreadable` 大于 0）；`detail` 说明原因。告警按项目保存，最多 500 条。`ai` 是 AI 判定的状态：`configured`（模型库的「容器守护」角色后有没有模型）、`model`（该模型的名称）、`enabled`（本项目是否启用）、`pending`（等待判定的告警数）、`lastError`（上次失败的原因）、`pausedUntil`（失败后暂停到何时）。判定模型就是「容器守护」角色指向的模型，所有项目共用，在「设置 → 模型」里分配，不在这里配置；`inspection` 是最近一次结束的 AI 巡检的结果，没巡检过为 `null`，`inspectionRunning` 为 `true` 表示巡检正在进行。",
+				"description": "监控按执行器环境手动开启（共享执行器的项目共用同一份配置、进程清单、告警与巡检日志；没有执行器的旧项目按自身项目 ID），默认关闭；响应里的 `projectId` 和告警条目的 `projectId` 始终是请求的项目 ID。开启后控制台为该项目所在环境启动一个旁路采集容器（共享宿主机 PID 命名空间、无网络、仅 `SYS_PTRACE`、`DAC_READ_SEARCH` 与 `CAP_KILL`，不受 Docker 默认 AppArmor 配置约束），周期采样工作容器的进程与关键文件，并与控制台自己执行过的命令对账。读取时顺带处理尚未对账的新样本。`state` 为 `disabled`（未开启）、`stopped`（工作容器未运行）、`starting`（采集器已启动、尚无样本）、`running`、`error`（启动失败、采集容器未运行、采集器报错，或读不到进程的环境变量，此时 `sensor.unreadable` 大于 0）；`detail` 说明原因。告警按环境保存，最多 500 条。`ai` 是 AI 判定的状态：`configured`（模型库的「容器守护」角色后有没有模型）、`model`（该模型的名称）、`enabled`（该环境是否启用）、`pending`（等待判定的告警数）、`lastError`（上次失败的原因）、`pausedUntil`（失败后暂停到何时）。判定模型就是「容器守护」角色指向的模型，所有项目共用，在「设置 → 模型」里分配，不在这里配置；`inspection` 是最近一次结束的 AI 巡检的结果，没巡检过为 `null`，`inspectionRunning` 为 `true` 表示巡检正在进行。",
 				"parameters": [
 					{
 						"$ref": "#/components/parameters/projectId"
@@ -2279,7 +2304,7 @@
 					"容器安全"
 				],
 				"summary": "保存容器安全监控配置",
-				"description": "只需带上要改的字段，其余沿用当前配置。`intervalSeconds` 为进程采样间隔（5–86400 秒），`slowIntervalSeconds` 为文件检查间隔（30–604800 秒），`disabledRules` 为本项目关闭的规则，`allowlist` 为操作员确认过的可执行文件、地址和域名，`scopeAddresses` 为目标范围之外的额外允许地址（IP、CIDR 或主机名）。工程的 targets 自动计入目标范围。开启时立即启动采集容器；关闭时停止并删除它，已保存的告警保留。保存后返回与 GET 相同的状态。AI 判定按项目设置：`aiEnabled`（默认开）、`aiAutoKill`（置信度足够时自动结束进程，默认开）、`aiAlertThreshold`（AI 置信度达到多少升为高危并推送，0.05–1，默认 0.4）、`aiKillThreshold`（达到多少自动结束进程，0.05–1，默认 0.8，不能低于告警阈值）、`aiInspectionSeconds`（巡检间隔，0 为关闭，否则 60–86400 秒，默认 900）。",
+				"description": "只需带上要改的字段，其余沿用当前配置。`intervalSeconds` 为进程采样间隔（5–86400 秒），`slowIntervalSeconds` 为文件检查间隔（30–604800 秒），`disabledRules` 为该环境关闭的规则，`allowlist` 为操作员确认过的可执行文件、地址和域名，`scopeAddresses` 为目标范围之外的额外允许地址（IP、CIDR 或主机名）。工程的 targets 自动计入目标范围。开启时立即启动采集容器；关闭时停止并删除它，已保存的告警保留。保存后返回与 GET 相同的状态。AI 判定按执行器环境设置：`aiEnabled`（默认开）、`aiAutoKill`（置信度足够时自动结束进程，默认开）、`aiAlertThreshold`（AI 置信度达到多少升为高危并推送，0.05–1，默认 0.4）、`aiKillThreshold`（达到多少自动结束进程，0.05–1，默认 0.8，不能低于告警阈值）、`aiInspectionSeconds`（巡检间隔，0 为关闭，否则 60–86400 秒，默认 900）。",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -2888,7 +2913,7 @@
 					"容器安全"
 				],
 				"summary": "当前项目的巡检日志，新的在前",
-				"description": "每结束一次巡检记一条，按项目最多保留 500 条，关闭监控后保留。每条带开始时间 `at`、`trigger`（`scheduled` 到了巡检间隔，`manual` 操作员点的「立即巡检」）、`state`（`clean`、`suspect`、`error`）、粗筛打分的进程数 `screened`、详细判定的进程数 `judged`、用时 `durationMs`、做这次巡检的容器守护模型 `model`，失败时带 `error`。`findings` 是详细判定过的进程，最严重的在前：`pid` 和 `command` 是当时的进程和命令行，`verdict` 与告警上的 `ai` 相同（含没有自动结束的原因 `held`），`alertId` 是这个结论所在的告警（结论为正常、或已确认的告警早就说了同样的话时为 `null`），`action` 是控制台在那条告警上结束进程的结果。日志在巡检结束时写入，先于状态里的 `inspection` 更新。",
+				"description": "每结束一次巡检记一条，按执行器环境最多保留 500 条，关闭监控后保留；响应里的 `projectId` 始终是请求的项目 ID。每条带开始时间 `at`、`trigger`（`scheduled` 到了巡检间隔，`manual` 操作员点的「立即巡检」）、`state`（`clean`、`suspect`、`error`）、粗筛打分的进程数 `screened`、详细判定的进程数 `judged`、用时 `durationMs`、做这次巡检的容器守护模型 `model`，失败时带 `error`。`findings` 是详细判定过的进程，最严重的在前：`pid` 和 `command` 是当时的进程和命令行，`verdict` 与告警上的 `ai` 相同（含没有自动结束的原因 `held`），`alertId` 是这个结论所在的告警（结论为正常、或已确认的告警早就说了同样的话时为 `null`），`action` 是控制台在那条告警上结束进程的结果。日志在巡检结束时写入，先于状态里的 `inspection` 更新。",
 				"parameters": [
 					{
 						"$ref": "#/components/parameters/projectId"
@@ -4040,10 +4065,20 @@
 				"tags": [
 					"项目"
 				],
-				"summary": "项目最近一次测得的出口 IP",
+				"summary": "项目或执行器最近一次测得的出口 IP",
+				"description": "`projectId` 与 `executorId` 二选一：传项目 ID 时返回其执行器的出口 IP，传执行器 ID 时直接返回该执行器的出口 IP。容器执行器的结果随执行器持久化；内置本机执行器的结果仅在进程内存中共享，重启控制台后清空。",
 				"parameters": [
 					{
-						"$ref": "#/components/parameters/projectId"
+						"name": "projectId",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"example": "project-1",
+						"description": "项目的 ID；与 `executorId` 二选一。"
+					},
+					{
+						"$ref": "#/components/parameters/executorId"
 					}
 				],
 				"responses": {
@@ -4076,11 +4111,20 @@
 				"tags": [
 					"项目"
 				],
-				"summary": "测试项目的出口 IP",
-				"description": "用项目自己的出口真实访问一次外部服务。",
+				"summary": "测试项目或执行器的出口 IP",
+				"description": "用项目所属执行器或指定执行器的出口真实访问一次外部服务。容器执行器在容器内用 curl 请求；内置本机执行器由控制台进程直接向 `https://ping0.cc/geo` 发起 HTTPS 请求，不经过 curl 或 Docker，所有本地项目共享最近一次成功结果，结果只在内存中保存。",
 				"parameters": [
 					{
-						"$ref": "#/components/parameters/projectId"
+						"name": "projectId",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"example": "project-1",
+						"description": "项目的 ID；与 `executorId` 二选一。"
+					},
+					{
+						"$ref": "#/components/parameters/executorId"
 					}
 				],
 				"responses": {
@@ -4132,6 +4176,442 @@
 					},
 					"503": {
 						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			}
+		},
+		"/api/network-tools/hosts": {
+			"get": {
+				"tags": [
+					"网络工具"
+				],
+				"summary": "读取当前项目容器的 hosts 记录和容器里的 /etc/hosts",
+				"description": "记录按执行器环境保存在控制台这一侧（共享执行器的项目共用同一份记录与容器 `/etc/hosts` 中的那一段），响应里的 `projectId` 是请求的项目 ID；`content` 是容器里 `/etc/hosts` 的全文，容器没运行时是 `null`。",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/projectId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "当前项目的 hosts 记录与容器状态。`running` 为 `false` 时没有文件可读，测试也执行不了。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerHostsView"
+								},
+								"example": {
+									"container": "示例container",
+									"content": "示例content",
+									"entries": [
+										{
+											"host": "example.com",
+											"ip": "203.0.113.7"
+										},
+										{
+											"host": "example.com",
+											"ip": "203.0.113.8"
+										}
+									],
+									"projectId": "project-1",
+									"running": true
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/ConsentRequired"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"409": {
+						"description": "项目在请求期间被切换。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "项目在请求期间被切换。"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "容器在运行但读不到 `/etc/hosts`。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "容器在运行但读不到 /etc/hosts。"
+								}
+							}
+						}
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"网络工具"
+				],
+				"summary": "保存当前项目的 hosts 记录并写进容器",
+				"description": "记录按执行器环境保存（共享执行器的项目共用同一份记录与容器 `/etc/hosts` 中的那一段）；容器在运行就立刻写进它的 `/etc/hosts`，没运行就等它下次启动时由控制台写入。\n只替换控制台自己标记的那一段（`# >>> sentinel-network-tools >>>` 与 `# <<< sentinel-network-tools <<<` 之间），\n容器里原有的其它行保持不变。地址必须是 IP，主机名不能含空格，同一个主机名只能出现一次，最多 200 条。\n",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ContainerHostsInput"
+							},
+							"example": {
+								"projectId": "project-1",
+								"entries": [
+									{
+										"ip": "10.0.0.1",
+										"host": "target.example.com"
+									}
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "保存之后的记录与容器状态；`running` 为 `false` 表示记录已存下、容器启动时才写入。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerHostsView"
+								},
+								"example": {
+									"container": "示例container",
+									"content": "示例content",
+									"entries": [
+										{
+											"host": "example.com",
+											"ip": "203.0.113.7"
+										},
+										{
+											"host": "example.com",
+											"ip": "203.0.113.8"
+										}
+									],
+									"projectId": "project-1",
+									"running": true
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "记录不合格（不是 IP、主机名含空格、主机名重复、超过 200 条）或 JSON 格式错误。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "记录不合格（不是 IP、主机名含空格、主机名重复、超过 200 条）或 JSON 格式错误。"
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/ConsentRequired"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"409": {
+						"description": "项目在请求期间被切换。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "项目在请求期间被切换。"
+								}
+							}
+						}
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					},
+					"415": {
+						"description": "请求体不是 JSON。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "请求体不是 JSON。"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "容器在运行但写不进 `/etc/hosts`。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "容器在运行但写不进 /etc/hosts。"
+								}
+							}
+						}
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			}
+		},
+		"/api/network-tools/run": {
+			"post": {
+				"tags": [
+					"网络工具"
+				],
+				"summary": "在当前项目容器里执行一次 ping、curl、traceroute 或 dig",
+				"description": "命令在当前项目的工作容器里执行，结果是那个容器所在网络看到的。目标只作为命令参数传入，\n不拼进脚本；curl 只接受 `http://` 或 `https://` 地址。容器里没装的工具会在 `error` 里说明，\n不会当成网络不通。\n",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NetworkToolRunInput"
+							},
+							"example": {
+								"projectId": "project-1",
+								"tool": "ping",
+								"target": "example.com",
+								"count": 4
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "一次执行的结果：`command` 是实际执行的命令行，`output` 是 stdout 与 stderr，输出过长时截断并在 `truncated` 里说明。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/NetworkToolRunResult"
+								},
+								"example": {
+									"command": "ls -la",
+									"durationMs": 120,
+									"error": "示例文字",
+									"exitCode": 1,
+									"ok": true,
+									"output": "示例output",
+									"tool": "ping",
+									"truncated": false
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "工具名未知、目标为空或不合格、记录类型或 DNS 服务器不合格。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "工具名未知、目标为空或不合格、记录类型或 DNS 服务器不合格。"
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/ConsentRequired"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"409": {
+						"description": "项目在请求期间被切换，或项目容器没有在运行。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "项目在请求期间被切换，或项目容器没有在运行。"
+								}
+							}
+						}
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					},
+					"415": {
+						"description": "请求体不是 JSON。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "请求体不是 JSON。"
+								}
+							}
+						}
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			}
+		},
+		"/api/engines/optimize-brief": {
+			"post": {
+				"tags": [
+					"工程"
+				],
+				"summary": "一键优化蜂群任务说明",
+				"description": "用「协调者」角色指向的模型（默认跟随主模型）把粗略的任务说明改写为目标导向、可拆解分工的任务说明：保留原始目标与范围，按通用最佳实践补全目标、范围与边界、产出物和验收标准，推断内容以「（假设：…）」标注，缺失对象以「（待确认：…）」指出。只返回优化稿供预览，不创建或修改任何工程；由操作员确认后才在页面上替换输入。请求体上限 16 KiB，任务说明最多 4000 字符。",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"brief": {
+										"description": "待优化的任务说明。",
+										"type": "string"
+									}
+								},
+								"required": [
+									"brief"
+								]
+							},
+							"example": {
+								"brief": "对 example.com 进行深度渗透测试"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "优化后的任务说明；只供预览，不修改任何状态。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"brief": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"brief"
+									]
+								},
+								"example": {
+									"brief": "目标：对 example.com 进行深度渗透测试，产出可复现的漏洞验证证据与明确结论。"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "任务说明为空、不是字符串或超过 4000 字符，或 JSON 格式错误。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "任务说明为空、不是字符串或超过 4000 字符，或 JSON 格式错误。"
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/ConsentRequired"
+					},
+					"405": {
+						"description": "只接受 POST。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "只接受 POST。"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "「协调者」角色后没有可用模型。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "「协调者」角色后没有可用模型。"
+								}
+							}
+						}
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					},
+					"415": {
+						"$ref": "#/components/responses/UnsupportedMediaType"
+					},
+					"502": {
+						"description": "模型调用失败，或模型没有返回内容。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "模型调用失败，或模型没有返回内容。"
+								}
+							}
+						}
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"504": {
+						"description": "模型调用超时。",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								},
+								"example": {
+									"error": "模型调用超时。"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -6287,7 +6767,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "指定项目里某一类的工作链路。`items` 每项有 `id`、`kind`、`title`、`intent`（这次对话或工程要做什么）、`state`（`off`、`watching`、`paused`、`analyzing`、`retrying`、`error`）、`enabled`、`active`、`nodeCount`、`pending`、`projectId`、`projectName` 和 `updatedAt`（毫秒时间戳）。",
+						"description": "指定项目里普通对话的工作链路。`items` 每项有 `id`、`kind`（恒为 `session`）、`title`、`intent`（这次对话要做什么）、`state`（`off`、`watching`、`paused`、`analyzing`、`retrying`、`error`）、`enabled`、`active`、`nodeCount`、`pending`、`projectId`、`projectName` 和 `updatedAt`（毫秒时间戳）。",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -8433,7 +8913,7 @@
 					"MITM 与 WebFuzz"
 				],
 				"summary": "发送一个原始 HTTP 请求",
-				"description": "真的会访问目标。`request` 是一个对象：`raw` 是原始 HTTP 请求报文，`target` 是目标地址（只有协议、主机和端口，路径写在请求行里），`route` 是出口（`project` 走项目容器，`direct` 直连，`mitm` 经过本项目的 MITM 代理），`timeoutMs` 是超时（1000–120000 毫秒），`insecureTLS` 是否跳过证书校验，`fixContentLength` 是否按正文重算 `Content-Length`。`password` 是走 `mitm` 出口时代理的访问密码。一个项目最多同时发 4 个请求。请求体上限 4 MB。",
+				"description": "真的会访问目标。`request` 是一个对象：`raw` 是原始 HTTP 请求报文，`target` 是目标地址（只有协议、主机和端口，路径写在请求行里），`route` 是出口（`project` 走项目容器，`direct` 直连，`mitm` 经过本项目的 MITM 代理），`timeoutMs` 是超时（1000–120000 毫秒），`insecureTLS` 是否跳过证书校验，`fixContentLength` 是否按正文重算 `Content-Length`。`password` 是走 `mitm` 出口时代理的访问密码。一个项目最多同时发 4 个请求。请求体上限 4 MB。请求行写 `HTTP/1.1` 就按 HTTP/1.1 发，写 `HTTP/2` 就按 HTTP/2 发，其它版本回 `400`。HTTP/2 请求不能带 `Transfer-Encoding`，也不能走 `mitm` 出口（代理只解析 HTTP/1.1）。",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -8457,7 +8937,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "发送结果。`request` 是实际发出的请求；`response` 是响应（`proto`、`status`、`reason`、`headers`、`bodyText`、`rawText`、`truncated`、`size` 等），没有拿到响应时是 `null`；`timings` 是连接、TLS、首字节和总耗时（毫秒）；`warnings` 是警告；`error` 在失败时给出原因；`id` 和 `at`（毫秒时间戳）标识这一次发送。",
+						"description": "发送结果。`request` 是实际发出的请求；`response` 是响应（`proto`、`status`、`reason`、`headers`、`bodyText`、`rawText`、`truncated`、`size` 等），没有拿到响应时是 `null`；`timings` 是连接、TLS、首字节和总耗时（毫秒）；`warnings` 是警告，包括发包引擎对请求做过的改动（例如 HTTP/2 下不发送 `Connection`、请求头名转小写）；HTTP/2 时 `response.proto` 是 `HTTP/2`，`rawText` 是由状态行、头和正文还原的文本，不是线上字节；`error` 在失败时给出原因；`id` 和 `at`（毫秒时间戳）标识这一次发送。",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -8858,7 +9338,8 @@
 										"defaultCapabilities": {
 											"credentials": true,
 											"droid": true,
-											"ios": true
+											"ios": true,
+											"localBoard": true
 										},
 										"id": "item-1",
 										"name": "示例名称",
@@ -8871,7 +9352,8 @@
 										"defaultCapabilities": {
 											"credentials": true,
 											"droid": true,
-											"ios": true
+											"ios": true,
+											"localBoard": true
 										},
 										"id": "item-2",
 										"name": "示例名称",
@@ -10090,7 +10572,7 @@
 					"安全检查"
 				],
 				"summary": "提交一次安全检查",
-				"description": "提交后新建一个安全检查工程并立即开始，进度和结果通过 WebSocket 的 `engines`、`engine_*` 等消息跟进。\n\n- `projectId`：在哪个项目里检查。\n- `requestId`：调用方生成的唯一 ID。同一个 `requestId` 重复提交返回同一个工程，不会重复执行；\n  内容和第一次不同则回 `400`。\n- `rules`：选中的规则，每项带 `id` 和 `version`。规则在选中之后变过会回 `400`。\n- `input`：工程的设置，`name`（工程名称）、`limits`（`concurrency`、`roundLimit`、`maxRetries`、\n  `tokenLimit`、`timeLimitMin`）和 `reportTemplateId`（总报告所用模板的 ID，Markdown 模板或 HTML 模板都可以，\n  没有默认值，不传回 `400`）必填；可选 `targets`（每行一个目标）、`presetIds`、`presetOptional`、\n  `gateMode`（`auto` 或 `ai`）、`recordWorkLinks` 和 `schedule`（定时计划）。\n- `credentials`：选中的凭据，每项带 `id` 和 `revision`，只作为本轮的检查目标。\n- `requirements`：本轮的补充要求。\n\n`targets`、`credentials`、`requirements` 至少要有一样。",
+				"description": "提交后新建一个安全检查工程（Swarm 团队）并立即开始，进度和结果通过 WebSocket 的 `engines`、`engine_update`、`engine_post`、`engine_commander_event`、`engine_member_event` 等消息跟进。协调者用工程输入读取工具分批读取规则，再组建执行者与验证者分工执行和复核。\n\n- `projectId`：在哪个项目里检查。\n- `requestId`：调用方生成的唯一 ID。同一个 `requestId` 重复提交返回同一个工程，不会重复执行；\n  内容和第一次不同则回 `400`。\n- `rules`：选中的规则，每项带 `id` 和 `version`。规则在选中之后变过会回 `400`。\n- `input`：工程的设置，`name`（工程名称）、`limits`（`concurrency`、`roundLimit`、`maxRetries`、\n  `tokenLimit`、`timeLimitMin`）和 `reportTemplateId`（总报告所用模板的 ID，Markdown 模板或 HTML 模板都可以，\n  没有默认值，不传回 `400`）必填；可选 `targets`（每行一个目标）、`presetIds`、`presetOptional`、\n  `verifiersEnabled`（是否启用独立验证者，省略默认开启）、`gateMode`（`auto` 或 `ai`）和 `schedule`（定时计划）。\n- `credentials`：选中的凭据，每项带 `id` 和 `revision`，只作为本轮的检查目标。\n- `requirements`：本轮的补充要求。\n\n`targets`、`credentials`、`requirements` 至少要有一样。",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -12369,6 +12851,15 @@
 				"example": "project-1",
 				"description": "当前项目的 ID。必须是被选中的那个项目，`GET /api/assets/import` 可以拿到它。"
 			},
+			"executorId": {
+				"name": "executorId",
+				"in": "query",
+				"schema": {
+					"type": "string"
+				},
+				"example": "executor-1",
+				"description": "执行器的 ID；用于按执行器查询或测试出口 IP，与 `projectId` 二选一。"
+			},
 			"page": {
 				"name": "page",
 				"in": "query",
@@ -12419,12 +12910,11 @@
 				"schema": {
 					"type": "string",
 					"enum": [
-						"session",
-						"engine"
+						"session"
 					]
 				},
 				"example": "session",
-				"description": "工作链路属于一次对话还是一个工程。工程任务自己的对话归入所属工程链路：session 列表不单独返回这些会话；用任务会话 ID 请求详情、控制、修订或证据时，会解析到所属工程链路。"
+				"description": "工作链路只属于普通对话，取值固定为 `session`；取值不是 `session` 时回 `400`，文案为「请指定项目与对话类型（工程模式已改为协作画板，不再提供工作链路反推）」。工程模式不再提供工作链路：工程页的协作画板按成员展示消息、分工、成果与复核。工程成员的会话不出现在 session 列表里，用它们的 ID 请求会回 `400` 或 `404`。"
 			},
 			"workId": {
 				"name": "id",
@@ -12435,7 +12925,7 @@
 					"type": "string"
 				},
 				"example": "session-1",
-				"description": "对话或工程的 ID。"
+				"description": "对话的 ID。"
 			},
 			"flowId": {
 				"name": "flowId",
@@ -12581,7 +13071,7 @@
 				}
 			},
 			"MitmInvalid": {
-				"description": "请求体不是 JSON 对象，或者内容无效：配置、筛选条件、隐藏的域名、游标、要删除或导入的记录不合法，确认标志不是 `true`。",
+				"description": "请求体不是 JSON 对象，或者内容无效：配置、筛选条件、隐藏的域名、游标、要删除或导入的记录不合法，确认标志不是 `true`。WebFuzz 的请求报文不合法也算：没有 `HTTP/1.1` 或 `HTTP/2` 的请求行、缺 `Host`、HTTP/2 请求带了 `Transfer-Encoding` 或走了 `mitm` 出口。",
 				"content": {
 					"application/json": {
 						"schema": {
@@ -12620,7 +13110,7 @@
 				}
 			},
 			"MitmUnavailable": {
-				"description": "后端没有配置数据目录，或者没法检查 MITM 容器（Docker 不可用）。",
+				"description": "后端没有配置数据目录，或者没法检查 MITM 容器（Docker 不可用）。发包时也包括工具镜像或 `replayd` 二进制不可用，以及 `replayd` 是不支持 HTTP/2 的旧构建。",
 				"content": {
 					"application/json": {
 						"schema": {
@@ -14277,6 +14767,161 @@
 					"testedAt"
 				]
 			},
+			"ContainerHostsView": {
+				"description": "What the page shows about the container's `/etc/hosts`.",
+				"type": "object",
+				"properties": {
+					"container": {
+						"type": "string"
+					},
+					"content": {
+						"description": "The whole file as it is inside the container, or null when it is not running.",
+						"nullable": true,
+						"type": "string"
+					},
+					"entries": {
+						"description": "The entries the console manages, which are also written into the container.",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContainerHostEntry"
+						}
+					},
+					"projectId": {
+						"type": "string"
+					},
+					"running": {
+						"description": "False means there is nothing to read or write until the container is started.",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"projectId",
+					"container",
+					"running",
+					"entries",
+					"content"
+				]
+			},
+			"ContainerHostEntry": {
+				"description": "One `地址 主机名` line the console keeps for one executor environment.",
+				"type": "object",
+				"properties": {
+					"host": {
+						"type": "string"
+					},
+					"ip": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"ip",
+					"host"
+				]
+			},
+			"ContainerHostsInput": {
+				"type": "object",
+				"properties": {
+					"entries": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContainerHostEntry"
+						}
+					},
+					"projectId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"projectId",
+					"entries"
+				]
+			},
+			"NetworkToolRunInput": {
+				"description": "What the page sends for one run. Only `tool` and `target` are always read.",
+				"type": "object",
+				"properties": {
+					"count": {
+						"description": "ping only: how many echo requests, 1 to 10.",
+						"type": "number"
+					},
+					"method": {
+						"description": "curl only: `GET` or `HEAD`.",
+						"type": "string"
+					},
+					"projectId": {
+						"type": "string"
+					},
+					"recordType": {
+						"description": "dig only: the record type, such as `A` or `MX`.",
+						"type": "string"
+					},
+					"server": {
+						"description": "dig only: which DNS server to ask; absent uses the container's resolver.",
+						"type": "string"
+					},
+					"target": {
+						"description": "ping / traceroute: a host name or an IP address. curl: an http(s) URL. dig: a name.",
+						"type": "string"
+					},
+					"tool": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"projectId",
+					"tool",
+					"target"
+				]
+			},
+			"NetworkToolRunResult": {
+				"description": "One run, as the page shows it: the command, what it printed, how it ended.",
+				"type": "object",
+				"properties": {
+					"command": {
+						"description": "The command line that actually ran, for the operator to read and repeat.",
+						"type": "string"
+					},
+					"durationMs": {
+						"type": "number"
+					},
+					"error": {
+						"description": "Why nothing ran (container down, tool missing, input refused), else null.",
+						"nullable": true,
+						"type": "string"
+					},
+					"exitCode": {
+						"type": "number"
+					},
+					"ok": {
+						"type": "boolean"
+					},
+					"output": {
+						"description": "stdout and stderr together, cut to a size a browser can show.",
+						"type": "string"
+					},
+					"tool": {
+						"enum": [
+							"ping",
+							"curl",
+							"traceroute",
+							"dig"
+						]
+					},
+					"truncated": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"tool",
+					"command",
+					"ok",
+					"exitCode",
+					"durationMs",
+					"output",
+					"truncated",
+					"error"
+				]
+			},
 			"RemoteModelList": {
 				"type": "object",
 				"properties": {
@@ -15067,7 +15712,7 @@
 				]
 			},
 			"WorkProcessKind": {
-				"description": "Evidence-backed, read-only reconstructions of conversations and engineering runs.",
+				"description": "What a work link was reconstructed from. `engine` is no longer produced: an engineering run shows its blackboard and mention graph instead. The value stays in the union so graphs saved before that are still recognized, left on disk, and never scheduled again.",
 				"enum": [
 					"session",
 					"engine"
@@ -16587,7 +17232,7 @@
 						"type": "string"
 					},
 					"text": {
-						"description": "Prompt text merged into the commander's system prompt.",
+						"description": "Prompt text merged into the coordinator's system prompt.",
 						"type": "string"
 					}
 				},
@@ -16611,6 +17256,10 @@
 					},
 					"ios": {
 						"description": "Worker sessions mount the iOS toolset; independent of Android.",
+						"type": "boolean"
+					},
+					"localBoard": {
+						"description": "Private per-executor local blackboard (local_board tool + digest + mirror). Defaults true.",
 						"type": "boolean"
 					}
 				}
@@ -17330,19 +17979,32 @@
 			"Omit__SentinelEngineCreateInput__targets_doctrines": {
 				"type": "object",
 				"properties": {
+					"brief": {
+						"description": "Task description for a \"team\" run: required and non-empty when `kind` is \"team\", ignored for an engagement.",
+						"type": "string"
+					},
 					"capabilities": {
 						"allOf": [
 							{
 								"$ref": "#/components/schemas/Partial__SentinelEngineCapabilities"
 							}
 						],
-						"description": "What the run's worker sessions may mount; every omitted switch is off, which is how engines predating these switches ran."
+						"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 					},
 					"gateMode": {
-						"description": "Defaults to `auto` when omitted, which is what engines predating it used.",
+						"description": "Defaults to `auto` when omitted.",
 						"enum": [
 							"auto",
+							"rule-block",
+							"rule-ai",
 							"ai"
+						]
+					},
+					"kind": {
+						"description": "Run kind; omitted means \"engagement\". A \"team\" run is a generic swarm team (蜂群).",
+						"enum": [
+							"engagement",
+							"team"
 						]
 					},
 					"limits": {
@@ -17352,22 +18014,18 @@
 						"type": "string"
 					},
 					"presetIds": {
-						"description": "Preset agents the commander may use; empty or omitted means no restriction.",
+						"description": "Preset agents the coordinator may assign; empty or omitted means no restriction.",
 						"type": "array",
 						"items": {
 							"type": "string"
 						}
 					},
 					"presetOptional": {
-						"description": "Whether a task may run without a preset; omitted means it may.",
-						"type": "boolean"
-					},
-					"recordWorkLinks": {
-						"description": "Opt in to recording this engineering run's work links; off when omitted.",
+						"description": "Whether a member may run without a preset; omitted means it may.",
 						"type": "boolean"
 					},
 					"reportTemplateId": {
-						"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required: no template is taken by default.",
+						"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required for an engagement (no template is taken by default); optional for a team — omitted means the team only saves a final conclusion and archives no report.",
 						"type": "string"
 					},
 					"schedule": {
@@ -17378,22 +18036,14 @@
 						],
 						"description": "When set, the engine is saved as scheduled instead of starting immediately."
 					},
-					"supervision": {
-						"description": "Supervision for this run, chosen while it is created. Omitted or null leaves it off; the run's page can turn it on or change it at any time.",
-						"anyOf": [
-							{
-								"$ref": "#/components/schemas/SentinelEngineSupervision"
-							},
-							{
-								"nullable": true
-							}
-						]
+					"verifiersEnabled": {
+						"description": "Whether this run may use independent verifiers and reviews; omitted means enabled.",
+						"type": "boolean"
 					}
 				},
 				"required": [
 					"name",
-					"limits",
-					"reportTemplateId"
+					"limits"
 				]
 			},
 			"SentinelEngineScheduleInput": {
@@ -17425,80 +18075,6 @@
 				"required": [
 					"timezone",
 					"startAt"
-				]
-			},
-			"SentinelEngineSupervision": {
-				"description": "Supervision settings of one engineering run. Turning it on arms task-level supervision for every worker session of the engine — running ones included — and starts the cross-task observer. Task sessions are unattended, so the delivery default is `auto`.",
-				"type": "object",
-				"properties": {
-					"delivery": {
-						"$ref": "#/components/schemas/SentinelSupervisorDelivery"
-					},
-					"enabled": {
-						"type": "boolean"
-					},
-					"mode": {
-						"$ref": "#/components/schemas/SentinelSupervisorMode"
-					},
-					"note": {
-						"description": "Operator note, capped at 200 characters.",
-						"type": "string"
-					},
-					"strategies": {
-						"description": "Strategies applied to every task session and to the cross-task observer.",
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/SentinelSupervisorStrategyRef"
-						}
-					}
-				},
-				"required": [
-					"enabled",
-					"mode",
-					"delivery",
-					"strategies",
-					"note"
-				]
-			},
-			"SentinelSupervisorDelivery": {
-				"description": "How a pending intervention is delivered when the mode is intervene.",
-				"enum": [
-					"auto",
-					"confirm"
-				]
-			},
-			"SentinelSupervisorMode": {
-				"description": "Two operator-visible modes. Both only observe; intervention never blocks.",
-				"enum": [
-					"observe",
-					"intervene"
-				]
-			},
-			"SentinelSupervisorStrategyRef": {
-				"description": "A strategy selected for one conversation: a preset base or a saved custom strategy.",
-				"type": "object",
-				"properties": {
-					"customStrategyId": {
-						"nullable": true,
-						"type": "string"
-					},
-					"strategy": {
-						"$ref": "#/components/schemas/SentinelSupervisorStrategy"
-					}
-				},
-				"required": [
-					"strategy",
-					"customStrategyId"
-				]
-			},
-			"SentinelSupervisorStrategy": {
-				"description": "How the supervisor weights its attention; never relaxes safety rules.",
-				"enum": [
-					"steady",
-					"validation",
-					"offensive",
-					"stealth",
-					"guarded"
 				]
 			},
 			"Pick__SecurityCheckRule__version_id": {

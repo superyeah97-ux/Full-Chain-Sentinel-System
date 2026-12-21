@@ -5,8 +5,9 @@
  * reviewed, and the detail pane is where the operator's decision is recorded.
  * What is pinned here: the totals and severity counts, the row content, the
  * review calibration chips, the active filters as removable chips, the delete
- * confirmation's counts, the detail pane's provenance and review opinion, and
- * what the recycle bin offers in place of a review.
+ * confirmation's counts, the detail pane's provenance and review opinion, what
+ * each of the detail's three tabs holds, and what the recycle bin offers in
+ * place of a review.
  *
  * Both the delete dialog and the detail drawer render inline (`getContainer`
  * false), so a static render contains their content and this test can read it.
@@ -62,6 +63,10 @@ function summary(overrides: Partial<SentinelVulnSummary> = {}): SentinelVulnSumm
 const engines: SentinelEngine[] = [
 	{
 		id: "e1",
+		architecture: "legacy",
+		kind: "engagement",
+		brief: null,
+		goal: null,
 		projectId: "p1",
 		projectName: "靶场",
 		name: "内网打点",
@@ -73,14 +78,19 @@ const engines: SentinelEngine[] = [
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
-		capabilities: { droid: false, ios: false, credentials: false },
-		supervision: null,
+		capabilities: { droid: false, ios: false, credentials: false, localBoard: true },
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
 		reportVersions: [],
+		objects: [],
+		members: [],
+		assignments: [],
+		artifacts: [],
+		reviews: [],
+		postCount: 0,
 		tasks: [
 			{
 				id: "t1",
@@ -109,6 +119,10 @@ const engines: SentinelEngine[] = [
 	},
 	{
 		id: "e2",
+		architecture: "swarm",
+		kind: "engagement",
+		brief: null,
+		goal: null,
 		projectId: "p2",
 		projectName: "别的项目",
 		name: "别的工程",
@@ -120,14 +134,19 @@ const engines: SentinelEngine[] = [
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
-		capabilities: { droid: false, ios: false, credentials: false },
-		supervision: null,
+		capabilities: { droid: false, ios: false, credentials: false, localBoard: true },
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
 		reportVersions: [],
+		objects: [],
+		members: [],
+		assignments: [],
+		artifacts: [],
+		reviews: [],
+		postCount: 0,
 		tasks: [],
 	},
 ];
@@ -222,6 +241,12 @@ test("the ledger shows the columns and the submitted content", () => {
 	expect(html).toContain("10.0.0.5");
 	expect(html).toContain("工程任务「内网打点」");
 	expect(html).toContain("7.5");
+});
+
+test("the source names a Swarm member, and still names the task of a record from before Swarm", () => {
+	const html = renderPage({ items: [summary(), summary({ id: "v2", label: "E2E-0002", number: 2, source: "工程成员「@recon」" })] });
+	expect(html).toContain("工程任务「内网打点」");
+	expect(html).toContain("工程成员「@recon」");
 });
 
 test("the review chip distinguishes queued, failed, dubious and done", () => {
@@ -399,6 +424,137 @@ test("the detail pane shows provenance, review opinion and the timeline", () => 
 	expect(html).toContain("复测");
 });
 
+/** A finding that carries every part a submission can hold. */
+function fullVuln(): SentinelVulnerability {
+	return {
+		...summary(),
+		packet: "GET /admin HTTP/1.1",
+		poc: fixturePoc,
+		repro: "1. 不带 Cookie 请求 /admin",
+		remediation: "给 /admin 加上登录校验",
+		references: ["https://example.com/CVE-1"],
+		evidence: [{ kind: "command", command: "curl -s https://shop.example.com/admin", output: "admin panel" }],
+		notes: [{ at: "2026-01-02T00:00:00.000Z", author: "operator", text: "已确认可复现" }],
+		review: { state: "done", at: 0, verdict: "solid" },
+	};
+}
+
+function renderDetail(vuln: SentinelVulnerability, extra: { focusPoc?: boolean } = {}): string {
+	const noop = (): void => {};
+	return renderToStaticMarkup(
+		createElement(VulnDetailBody, {
+			vuln,
+			preview: null,
+			provenance: {},
+			onClose: noop,
+			onUpdate: noop,
+			onPreview: noop,
+			onRetryReview: noop,
+			onOpenAsset: noop,
+			onRestore: noop,
+			onRequestPurge: noop,
+			onRequestRetest: noop,
+			...(extra.focusPoc ? { focusPoc: true } : {}),
+		}),
+	);
+}
+
+/** The detail's tabs, in the order the tab bar lists them; the panes come in the same order. */
+const TABS = ["info", "repro", "other"];
+
+/** What one tab's pane holds: its opening tag and everything in it, up to the next pane's. */
+function pane(html: string, tab: string): string {
+	const starts: number[] = [];
+	for (let at = html.indexOf('<div role="tabpanel"'); at >= 0; at = html.indexOf('<div role="tabpanel"', at + 1)) {
+		starts.push(at);
+	}
+	const index = TABS.indexOf(tab);
+	const start = index < 0 ? undefined : starts[index];
+	if (start === undefined) throw new Error(`no pane for the ${tab} tab`);
+	return html.slice(start, starts[index + 1] ?? html.length);
+}
+
+/** The pane's opening tag, which says whether its tab is the one on screen. */
+function paneTag(html: string, tab: string): string {
+	const content = pane(html, tab);
+	return content.slice(0, content.indexOf(">") + 1);
+}
+
+test("the detail's content sits under three tabs, and the first is on screen when the detail opens", () => {
+	const html = renderDetail(fullVuln());
+	// The tab bar names the three, in the order they are read, and there is a pane for each.
+	const labels = [...html.matchAll(/class="ant-tabs-tab-btn"[^>]*>([^<]*)<\/div>/g)].map((match) => match[1]);
+	expect(labels).toEqual(["漏洞信息", "漏洞复现", "其他"]);
+	expect(html.match(/<div role="tabpanel"/g)).toHaveLength(3);
+	expect(paneTag(html, "info")).toContain('aria-hidden="false"');
+	expect(paneTag(html, "repro")).toContain('aria-hidden="true"');
+	expect(paneTag(html, "other")).toContain('aria-hidden="true"');
+	// A `//` comment between JSX elements is text, not a comment: none of the code may show on screen.
+	expect(html).not.toContain("// ");
+
+	// What the finding is.
+	const info = pane(html, "info");
+	expect(info).toContain("漏洞详情");
+	expect(info).toContain("描述");
+	expect(info).toContain("复现步骤");
+	expect(info).toContain("1. 不带 Cookie 请求 /admin");
+	expect(info).toContain("修复建议");
+	expect(info).toContain("给 /admin 加上登录校验");
+	expect(info).not.toContain("原始数据包");
+	expect(info).not.toContain("处理时间线");
+
+	// How it is reproduced.
+	const repro = pane(html, "repro");
+	expect(repro).toContain("原始数据包");
+	expect(repro).toContain("GET /admin HTTP/1.1");
+	expect(repro).toContain("一键复现 POC");
+	expect(repro).toContain("sh poc.sh");
+	expect(repro).not.toContain("复现步骤");
+
+	// What else came with it.
+	const other = pane(html, "other");
+	expect(other).toContain("证据");
+	expect(other).toContain("curl -s https://shop.example.com/admin");
+	expect(other).toContain("参考");
+	expect(other).toContain("https://example.com/CVE-1");
+	expect(other).toContain("处理时间线");
+	expect(other).toContain("已确认可复现");
+	expect(other).not.toContain("一键复现 POC");
+});
+
+test("a part the submission left empty keeps its heading and says so, so each tab lists the same things", () => {
+	const html = renderDetail({
+		...summary(),
+		packet: "",
+		evidence: [],
+		notes: [],
+		review: { state: "queued", at: 0 },
+	});
+	// No steps and no remediation: both headings are there, each over a line that says so.
+	const info = pane(html, "info");
+	expect(info).toContain("复现步骤");
+	expect(info).toContain("修复建议");
+	expect(info.match(/未提供/g)).toHaveLength(2);
+	// No packet, and no POC: the packet's card says so, and the POC is announced as missing.
+	const repro = pane(html, "repro");
+	expect(repro).toContain("原始数据包");
+	expect(repro).toContain("历史记录未提供一键复现 POC");
+	expect(repro.match(/未提供/g)).toHaveLength(2);
+	expect(repro).not.toContain("下载 POC");
+	// No evidence and no references; the timeline is still the record's own.
+	const other = pane(html, "other");
+	expect(other).toContain("证据");
+	expect(other).toContain("参考");
+	expect(other).toContain("处理时间线");
+	expect(other.match(/未提供/g)).toHaveLength(2);
+});
+
+test("back from the terminal, where its POC ran, the detail opens on the reproduction tab", () => {
+	const html = renderDetail(fullVuln(), { focusPoc: true });
+	expect(paneTag(html, "repro")).toContain('aria-hidden="false"');
+	expect(paneTag(html, "info")).toContain('aria-hidden="true"');
+});
+
 test("a recycled record opens read-only: it says who deleted it, and offers restore or erase instead of a review", () => {
 	const render = (vuln: SentinelVulnerability) =>
 		renderToStaticMarkup(
@@ -469,4 +625,92 @@ test("a started retest stays on the hub and offers the conversation that is runn
 	expect(html).toContain("打开复测对话");
 	// Without one there is nothing to open.
 	expect(renderPage()).not.toContain("打开复测对话");
+});
+
+/** The POC section with and without the console's run controls. */
+function renderPocSection(
+	options: { pocRun?: Parameters<typeof VulnDetailBody>[0]["pocRun"]; record?: Partial<SentinelVulnerability> } = {},
+): string {
+	const noop = (): void => {};
+	return renderToStaticMarkup(
+		createElement(VulnDetailBody, {
+			vuln: {
+				...summary(),
+				packet: "GET / HTTP/1.1",
+				poc: { ...fixturePoc, command: "python3 poc.py https://shop.example.com" },
+				evidence: [],
+				notes: [],
+				review: { state: "done", at: 0, verdict: "solid" },
+				...options.record,
+			},
+			preview: null,
+			provenance: {},
+			onClose: noop,
+			onUpdate: noop,
+			onPreview: noop,
+			onRetryReview: noop,
+			onOpenAsset: noop,
+			onRestore: noop,
+			onRequestPurge: noop,
+			onRequestRetest: noop,
+			...(options.pocRun ? { pocRun: options.pocRun } : {}),
+		}),
+	);
+}
+
+const runInfo = { runId: "r1", vulnId: "v1", command: "python3 /work/.sentinel/poc/E2E-0001/poc.py", cwd: "/work", startedAt: 0 };
+const runControls = { onRun: () => {}, onViewOutput: () => {} };
+
+test("the POC section offers to run it in the terminal, and names the agent's output for when it was taken", () => {
+	// Where the console passes no run controls, the section is what it was.
+	const plain = renderPocSection();
+	expect(plain).toContain("一键复现 POC");
+	expect(plain).toContain("下载 POC");
+	expect(plain).toContain("复制脚本");
+	expect(plain).not.toContain("在终端中运行");
+	expect(plain).not.toContain("上次运行");
+
+	const offered = renderPocSection({ pocRun: { last: null, ...runControls } });
+	expect(offered).toContain("在终端中运行");
+	// Nothing has run yet: no line about a last run.
+	expect(offered).not.toContain("上次运行");
+	// The stored command is shown as it was stored; the record's script and output stay readable.
+	expect(offered).toContain("python3 poc.py https://shop.example.com");
+	expect(offered).toContain("fixture proof");
+	// It is the agent's output, from when it was submitted — not what a run prints now.
+	expect(offered).toContain("提交时输出");
+	expect(offered).not.toContain("实际执行输出");
+});
+
+test("the last run is one line in the section: its outcome, the way back to its output, and a re-run once it is over", () => {
+	const running = renderPocSection({ pocRun: { last: { info: runInfo, exit: null }, ...runControls } });
+	expect(running).toContain("上次运行");
+	expect(running).toMatch(/运行中 · \d+:\d\d/);
+	expect(running).toContain("查看输出");
+	// One run of a record at a time: a second start is not offered while this one goes.
+	expect(running).not.toContain("重新运行");
+
+	const done = (exit: { code: number | null; durationMs: number; stopped: boolean }) =>
+		renderPocSection({ pocRun: { last: { info: runInfo, exit }, ...runControls } });
+	// The exit code is stated as it was; whether it means the flaw reproduced is not said.
+	expect(done({ code: 0, durationMs: 3200, stopped: false })).toContain("已结束 · 退出码 0 · 3.2 s");
+	expect(done({ code: 1, durationMs: 400, stopped: false })).toContain("已结束 · 退出码 1 · 0.4 s");
+	expect(done({ code: null, durationMs: 1500, stopped: false })).toContain("已结束 · 没有退出码 · 1.5 s");
+	expect(done({ code: null, durationMs: 75_400, stopped: true })).toContain("已停止 · 运行了 1 m 15 s");
+	expect(done({ code: 0, durationMs: 3200, stopped: false })).toContain("重新运行");
+});
+
+test("a record in the recycle bin, or one without a POC, has nothing to run", () => {
+	const recycled = renderPocSection({
+		pocRun: { last: { info: runInfo, exit: { code: 0, durationMs: 1, stopped: false } }, ...runControls },
+		record: { deletedAt: "2026-01-03T00:00:00.000Z", deletedBy: "操作员", deleteReason: "靶点已下线" },
+	});
+	// It is read-only until it is put back.
+	expect(recycled).not.toContain("在终端中运行");
+	expect(recycled).not.toContain("重新运行");
+	expect(recycled).not.toContain("查看输出");
+
+	const legacy = renderPocSection({ record: { poc: undefined } });
+	expect(legacy).toContain("历史记录未提供一键复现 POC");
+	expect(legacy).not.toContain("在终端中运行");
 });

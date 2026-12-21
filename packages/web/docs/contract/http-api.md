@@ -78,6 +78,14 @@ Cookie 的值是入口串的 HMAC-SHA256，不是入口串本身。服务端不�
 | `/assets/swagger-ui-*` | 不要 | 不要 | 不要 |
 | `/api/intelligence/v1/ingest`、`/api/ios/upload/*` | 不要 | 不要 | 不要，调用方不是浏览器，用各自的令牌 |
 
+## 本机执行器
+
+当前项目使用内置本机执行器时，以下容器专用 HTTP 路由回 `400`「本机执行器不支持此操作」：`/api/mitm/*`、`/api/container-security/*`、`/api/projects/network-security`、`/api/network-tools/*`。这些拒绝发生在路由读取正文或启动任何 Docker 命令之前。
+
+`/api/projects/egress-ip` 对内置本机执行器可用：GET 返回上次成功结果，POST 由控制台进程直接向 `https://ping0.cc/geo` 发起 HTTPS 请求（不调用 curl、不启动 Docker），解析 IP 与位置。结果按内置执行器保存在进程内存中，所有本地项目共用，控制台重启后清空，不写入 `projects.json` 或 `executors.json`。网络失败、响应过大、状态非成功或内容不完整时回 `502`「公网 IP 测试失败，请检查本机网络后重试。」并保留上一次成功结果。容器执行器仍由项目容器内的 curl 请求同一地址。
+
+`POST /api/projects/traffic-audit`、`/api/traffic` 与 `/api/traffic/*` 的目标项目是本机项目时回 `400`「本机执行器不支持流量审计。」；即使当前项目是容器项目，也不能按 `projectId` 修改本机项目的流量审计。`POST /api/code-monitors/project` 的 `projectId` 指向本机项目时回 `400`「本机执行器不支持此操作」。本机项目的文件、终端、报告和会话接口照常可用，路径规则见 [websocket/files-terminal.md](websocket/files-terminal.md)。
+
 ## 项目容器网络隔离
 
 `GET /api/projects/network-security?projectId=…` 读取当前项目配置及实际状态，附 `requests`（待审批申请和最近变更）。增加 `changesOnly=1` 时仅返回 `{projectId, requests}`，供设置页每 3 秒刷新申请，不执行 Docker 状态检查。
@@ -106,11 +114,11 @@ Agent 工具 `network_allowlist_read` 查询当前会话所属项目，`network_
 
 ## 容器安全监控
 
-`GET /api/container-security?projectId=…` 读取当前项目的监控配置和实际状态。监控按项目手动开启，默认关闭；关闭时 `state` 为 `disabled`。
+`GET /api/container-security?projectId=…` 读取当前项目所在环境的监控配置和实际状态。监控按执行器环境（共享执行器的项目共用同一份配置、进程清单、告警与巡检日志；没有执行器的旧项目按自身项目 ID）手动开启，默认关闭；关闭时 `state` 为 `disabled`。响应里的 `projectId` 和告警条目的 `projectId` 始终是请求的项目 ID，即使数据归属共享执行器的 ID。
 
-开启后控制台为该项目启动一个旁路采集容器 `sentinel-watch-<项目ID>`：共享宿主机 PID 命名空间、没有网络、只保留 `SYS_PTRACE`、`DAC_READ_SEARCH` 和 `CAP_KILL`（结束以其他用户运行的进程），不受 Docker 默认 AppArmor 配置约束，读工作容器的 `/proc`。采集器读不到进程的环境变量时（`sensor.unreadable` 大于 0，认不出控制台执行过的命令），`state` 为 `error`，`detail` 说明原因。它按 `intervalSeconds` 采样进程，按 `slowIntervalSeconds` 检查持久化文件、核心程序和工作区的指令文件（`/work/AGENTS.md`、`/work/.sentinel/settings.json`、`/work/.git/config` 等）。采集器只读不拦：它只在操作员点「终止」、或控制台按 AI 判定自动处置时，对一个核对过的进程发信号。
+开启后控制台为该项目所在环境启动一个旁路采集容器 `sentinel-watch-<环境ID>`：共享宿主机 PID 命名空间、没有网络、只保留 `SYS_PTRACE`、`DAC_READ_SEARCH` 和 `CAP_KILL`（结束以其他用户运行的进程），不受 Docker 默认 AppArmor 配置约束，读工作容器的 `/proc`。采集器读不到进程的环境变量时（`sensor.unreadable` 大于 0，认不出控制台执行过的命令），`state` 为 `error`，`detail` 说明原因。它按 `intervalSeconds` 采样进程，按 `slowIntervalSeconds` 检查持久化文件、核心程序和工作区的指令文件（`/work` 或 `/work/<hash>` 下的 `AGENTS.md`、`.sentinel/settings.json`、`.git/config` 等）。采集器只读不拦：它只在操作员点「终止」、或控制台按 AI 判定自动处置时，对一个核对过的进程发信号。
 
-控制台把自己执行的每一条命令记进项目的 `commands.json`，再随 `docker exec` 传一个环境标记（bash 工具是 `SENTINEL_BASH_EXEC_ID`，文件面板等其它 exec 是 `SENTINEL_EXEC_ID`，终端是 `SENTINEL_TERMINAL_ID`）。对账时一条命令解释得通的进程是 `expected`，解释不了的是 `gray`（交给模型）或按行为定为 `suspicious`；标记不是控制台签发的进程一律算来源不明。开启监控时已经在运行的进程算基线，只列不判；它们之后启动的子进程同样随它列入清单，除非子进程带载荷特征、改了进程名，或连到了容器以外的地址。父进程已经不在、被过继给 1 号进程的进程查不到来源，仍按来源不明处理。同一棵进程树里解释不了的灰色子进程只记一条低危告警，不按采样重复。所以这个功能只对开启了监控的项目生效，命令日志在监控关闭时不写。
+控制台把自己执行的每一条命令记进该环境的 `commands.json`，再随 `docker exec` 传一个环境标记（bash 工具是 `SENTINEL_BASH_EXEC_ID`，文件面板等其它 exec 是 `SENTINEL_EXEC_ID`，终端是 `SENTINEL_TERMINAL_ID`）。对账时一条命令解释得通的进程是 `expected`，解释不了的是 `gray`（交给模型）或按行为定为 `suspicious`；标记不是控制台签发的进程一律算来源不明。开启监控时已经在运行的进程算基线，只列不判；它们之后启动的子进程同样随它列入清单，除非子进程带载荷特征、改了进程名，或连到了容器以外的地址。父进程已经不在、被过继给 1 号进程的进程查不到来源，仍按来源不明处理。同一棵进程树里解释不了的灰色子进程只记一条低危告警，不按采样重复。所以这个功能只对开启了监控的环境生效，命令日志在监控关闭时不写。
 
 ### AI 判定
 
@@ -149,9 +157,17 @@ Agent 工具 `network_allowlist_read` 查询当前会话所属项目，`network_
 
 `scan`、`evidence`、`kill` 这三条 POST 要等采集器处理完才返回：`ok: true` 表示已执行；采集器没在限定时间内响应时仍是 `200`，`ok: false`，`error` 说明原因。本项目没有开启监控时回 `409`。`kill` 由采集器核对 `hostPid` 与 `start` 仍对得上、且进程属于本项目的工作容器后才发信号，对不上不动任何进程。`judge` 和 `inspect` 在没有开启监控、没有启用 AI 判定或「容器守护」角色后没有模型时回 `409`；`judge` 指定的进程已不在最新采样里回 `404`，模型没有回答或没有按要求回答时仍是 `200`，`ok: false`。
 
-配置写入时重新检查登录、授权承诺和当前项目；采集容器按数据目录的哈希认主，别的控制台实例的同名容器不会被停止或删除。项目停止、重建、删除时采集容器随之停止或删除，删除项目时连同 `<数据目录>/container-security/<项目ID>` 一起清除。模型和密钥都在模型库里，本域不另存。
+配置写入时重新检查登录、授权承诺和当前项目；采集容器按数据目录的哈希认主，别的控制台实例的同名容器不会被停止或删除。执行器停止、重建、删除或旧项目删除时采集容器随之停止或删除，删除执行器或旧项目时连同 `<数据目录>/container-security/<环境ID>` 一起清除。模型和密钥都在模型库里，本域不另存。
 
 推送走通知组里的「容器安全告警」类别：`push` 为 `true` 的告警会推送，包括规则直接定为高危的、命令结束后仍在联网的，以及被 AI 升为高危的；低危的灰色进程和范围外连接先交给模型，模型认为是反制植入才推送。带 AI 结论的推送多一行「AI 判定」，有依据和建议的再多「判断依据」「处置建议」两行，自动结束了进程的再多一行「自动处置」。
+
+## 网络工具
+
+`GET /api/network-tools/hosts?projectId=…` 读取当前项目所在环境保存在控制台的 hosts 记录，以及容器里 `/etc/hosts` 的全文；容器没在运行时 `running` 是 `false`、`content` 是 `null`。记录按执行器环境保存（共享执行器的项目共用同一份记录和容器 `/etc/hosts` 中的那一段；没有执行器的旧项目按自身项目 ID），响应里的 `projectId` 始终是请求的项目 ID。
+
+`POST /api/network-tools/hosts` 保存 `{projectId, entries}`。记录按执行器环境存在控制台这一侧，容器在运行就立刻写进它的 `/etc/hosts`，没运行就等它下次启动时写入。写入只替换两条标记行（`# >>> sentinel-network-tools >>>` 与 `# <<< sentinel-network-tools <<<`）之间的那一段，容器里原有的其它行保持不变。写文件是「先写临时文件、再 `cat` 回原路径」：容器里的 `/etc/hosts` 是绑定挂载的单个文件，靠改名替换的写法在挂载点上会失败。容器每次启动、重建之后控制台都会按保存的记录再写一次，所以 Docker 自己重写 `/etc/hosts` 不会把这些记录冲掉。删除执行器或旧项目时，它的 hosts 记录一并清除。地址必须是 IP，主机名不能含空格，同一个主机名只能出现一次，最多 200 条。
+
+`POST /api/network-tools/run` 在容器里执行一次 `{projectId, tool, target, …}`：`ping`（`count` 1 到 10，默认 4）、`curl`（只接受 `http://` 与 `https://`，`method` 是 `GET` 或 `HEAD`）、`traceroute`、`dig`（`recordType` 与 `server` 可选）。目标只作为命令参数传给 `sh -c`，从不拼进脚本，也不接受含空格、控制字符或以 `-` 开头的值。执行前先查容器里装没装这个命令，没装就在 `error` 里说明，不会把 shell 的 127 当成网络不通。输出超过 64 KB 会截断并在 `truncated` 里说明。容器没在运行时这条路由回 `409`，hosts 那两条仍然可用。
 
 ## 静态文件
 
@@ -233,6 +249,12 @@ Agent 工具 `network_allowlist_read` 查询当前会话所属项目，`network_
 | `GET /api/gate-audit/export` | CSV |
 
 HTML 报告没有下载路由：浏览器用 `GET /api/reports/{id}` 取到正文、HTML 模板和字段值，用 `GET /api/reports/{id}/images/{image}` 取到图片，自己生成单个 `.html` 文件（图片内嵌）。
+
+## 蜂群任务说明优化
+
+`POST /api/engines/optimize-brief` 接受 `{ brief }`，只读取传入文本，不依赖当前项目，也不创建或修改任何工程。它使用模型库「协调者」角色指向的模型（默认跟随主模型），以一次性调用把粗略的任务说明改写为带目标、范围与边界、产出物和验收标准的版本；推断内容用「（假设：…）」标注，缺失对象用「（待确认：…）」指出，输出语言与输入一致。返回的 `brief` 只是优化稿，前端在操作员确认后才替换输入框。
+
+错误：`400`「请填写任务说明」「任务说明不能超过 4000 字」或 JSON 格式错误；`401`「未登录」；`403`「consent_required」；`405`「只支持 POST 请求」；`409`「协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）」；`413`「请求内容过大。」；`415`「请发送 JSON 请求。」；`502`「任务说明优化失败：…」或「任务说明优化失败：模型没有返回内容」；`503`「未配置配置目录，无法使用工程模式」；`504`「任务说明优化超时，请重试」。请求体上限 16 KiB，任务说明最多 4000 字符。
 
 ## 响应的共性
 

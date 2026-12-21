@@ -8,6 +8,106 @@
 	display: none;
 }
 
+/* ---------- Sidebar bottom: account, tools and connection ---------- */
+
+.console-sidebar-bottom {
+	flex: none;
+	border-top: 1px solid var(--ant-color-border-secondary);
+	padding: 8px 12px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.console-sidebar-tools {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.console-sidebar-tools__account.ant-btn {
+	flex: 1;
+	min-width: 0;
+	justify-content: flex-start;
+	height: 32px;
+	padding-inline: 6px !important;
+	gap: 7px;
+	color: var(--ant-color-text-secondary);
+}
+
+.console-sidebar-tools__icons {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
+.console-sidebar-tools__icons .ant-btn {
+	width: 28px;
+	height: 28px;
+	min-width: 28px;
+	padding: 0;
+	border-radius: 7px;
+	color: var(--ant-color-text-secondary);
+}
+
+.console-sidebar-tools__icons .ant-btn:hover {
+	color: var(--ant-color-text);
+	background: var(--ant-color-fill-tertiary);
+}
+
+.console-sidebar-tools__icons .console-lang-btn {
+	width: auto;
+	padding-inline: 6px;
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.console-sidebar-footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 4px 0;
+	font-size: 12px;
+	color: var(--ant-color-text-secondary);
+	white-space: nowrap;
+}
+
+.console-sidebar-footer__version {
+	margin-left: auto;
+	font-variant-numeric: tabular-nums;
+	color: var(--ant-color-text-tertiary);
+	font-size: 11.5px;
+}
+
+.console-shell .ant-layout-sider-collapsed .console-sidebar-bottom {
+	padding: 8px 8px 10px;
+	align-items: center;
+}
+
+.console-shell .ant-layout-sider-collapsed .console-sidebar-tools {
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+}
+
+.console-shell .ant-layout-sider-collapsed .console-sidebar-tools__account.ant-btn {
+	flex: none;
+	width: 32px;
+	padding: 0 !important;
+	justify-content: center;
+}
+
+.console-shell .ant-layout-sider-collapsed .console-sidebar-tools__icons {
+	flex-direction: column;
+	gap: 2px;
+}
+
+.console-shell .ant-layout-sider-collapsed .console-sidebar-footer {
+	padding: 2px 0 0;
+}
+
 .console-sidebar__switch {
 	flex: none;
 	padding: 4px 12px 6px;
@@ -109,6 +209,24 @@
 	border: 1px solid var(--ant-color-border-secondary);
 	border-radius: 12px;
 	box-shadow: 0 8px 32px rgb(34 52 92 / 10%);
+}
+
+/*
+ * antd lays the rows of a popup (vertical) menu out as block boxes, with a
+ * selector more specific than anything on `.console-navigation-popup`. The label
+ * that carries a badge is a block-level flex box (see navLabel), so in a popup
+ * it dropped below the icon and was clipped by the row. Lay the row out the way
+ * the expanded sider does, where the label sits beside the icon. A submenu's
+ * title row (设置 with its warning dot) is laid out the same way.
+ */
+.console-navigation-popup .ant-menu-item,
+.console-navigation-popup .ant-menu-submenu-title {
+	display: flex !important;
+	align-items: center;
+}
+
+.console-navigation-popup .ant-menu-title-content {
+	flex: auto;
 }
 
 .console-navigation-popup .ant-menu-item-selected {
@@ -372,14 +490,6 @@
 	flex: 1;
 	justify-content: center;
 	align-items: flex-start;
-}
-
-@media (max-width: 575px) {
-	.console-header__left > .ant-tag,
-	.console-header__divider,
-	.console-header__right .ant-badge-status-text {
-		display: none;
-	}
 }
 
 @media (hover: none) {

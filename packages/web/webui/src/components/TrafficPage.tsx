@@ -1,7 +1,9 @@
-import { DeleteOutlined, DownloadOutlined, ReloadOutlined, SettingOutlined } from "@ant-design/icons";
+import { DeleteOutlined, DownloadOutlined, ReloadOutlined, SendOutlined, SettingOutlined } from "@ant-design/icons";
 import { Alert, Badge, Button, DatePicker, Descriptions, Drawer, Empty, Flex, Form, Input, InputNumber, Popconfirm, Select, Space, Spin, Switch, Table, Tag, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 import type { TrafficConfig, TrafficFlow, TrafficFlowDetail, TrafficFlowPage, TrafficNote, TrafficStatus } from "../../../src/traffic-types.ts";
+import { webFuzzRequestFromFlow, webFuzzTarget } from "../../../src/webfuzz-target.ts";
+import type { WebFuzzRequest } from "../../../src/webfuzz-types.ts";
 import { getLanguage } from "../i18n.ts";
 import { Page, Section } from "../ui/Page.tsx";
 import { MitmRawMessage } from "./MitmPage.tsx";
@@ -9,6 +11,8 @@ import "./TrafficPage.css";
 
 const tx = (zh: string, en: string) => getLanguage() === "en" ? en : zh;
 const sizeText = (size: number) => size < 1024 ? `${size} B` : size < 1024 ** 2 ? `${(size / 1024).toFixed(1)} KiB` : size < 1024 ** 3 ? `${(size / 1024 ** 2).toFixed(1)} MiB` : `${(size / 1024 ** 3).toFixed(2)} GiB`;
+/** The audit records other protocols too; only an HTTP exchange has a request to send on. */
+const isHttp = (flow: Pick<TrafficFlow, "scheme">): boolean => flow.scheme === "http" || flow.scheme === "https";
 
 export function trafficNote(note: string): TrafficNote {
 	try {
@@ -22,6 +26,17 @@ export function trafficExportUrl(projectId: string, filter: Record<string, strin
 	const params = new URLSearchParams({ projectId });
 	for (const [key, value] of Object.entries(filter)) if (value.trim()) params.set(key, value.trim());
 	return `/api/traffic/export?${params}`;
+}
+
+/** A record as the WebFuzz page takes it. Throws what is wrong with the record when it cannot be carried over whole. */
+export function trafficFlowRequest(detail: TrafficFlowDetail): WebFuzzRequest {
+	const request = webFuzzRequestFromFlow(detail);
+	if (!request)
+		throw new Error(
+			tx("报文为二进制或已截断，无法完整导入；请手动构造请求。", "The request is binary or was cut short, so it cannot be imported whole; build it by hand."),
+		);
+	// Where the request goes is read off its Host header there, before every send. The same reading here leaves nothing for the two to disagree about.
+	return { ...request, target: webFuzzTarget(request.raw, detail.scheme === "https") };
 }
 
 async function api<T>(path: string, projectId: string, body?: object, signal?: AbortSignal): Promise<T> {
@@ -65,11 +80,23 @@ export function TrafficDetails({ detail, projectId }: { detail: TrafficFlowDetai
 	</Space>;
 }
 
-export function TrafficPage({ project }: { project: { id: string; name: string } | null }) {
+export function TrafficPage({
+	project,
+	search = "",
+	onSendToWebFuzz,
+}: {
+	project: { id: string; name: string } | null;
+	/** The text the search opens on, as when a jump brings the operator here for one target. Read when the page opens. */
+	search?: string;
+	/** Hands a request to the WebFuzz page, which takes this page's place. */
+	onSendToWebFuzz?: (request: WebFuzzRequest) => void;
+}) {
 	const projectId = project?.id ?? "";
 	const [status, setStatus] = useState<TrafficStatus | null>(null);
 	const [flows, setFlows] = useState<TrafficFlowPage | null>(null);
-	const [filter, setFilter] = useState({ q: "", body: "", method: "", status: "", protocol: "", since: "", until: "" });
+	const [filter, setFilter] = useState({ q: search, body: "", method: "", status: "", protocol: "", since: "", until: "" });
+	// The search box shows the text the page opened with, which filters from the start, and what is typed after, which filters once it is asked for.
+	const [text, setText] = useState(search);
 	const [cursor, setCursor] = useState("");
 	const [previous, setPrevious] = useState<string[]>([]);
 	const [selected, setSelected] = useState<string | null>(null);
@@ -81,6 +108,10 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 	const [live, setLive] = useState(true);
 	const [loading, setLoading] = useState(false);
 	const [busy, setBusy] = useState(false);
+	/** The record being read for the WebFuzz page; null while none is. */
+	const [sending, setSending] = useState<string | null>(null);
+	/** Why the last record could not be sent on. Of its own: a successful refresh clears `error`, and this has to stay until it is read. */
+	const [sendError, setSendError] = useState("");
 	const [error, setError] = useState("");
 	const [revision, setRevision] = useState(0);
 	const actions = useRef(new Set<AbortController>());
@@ -125,12 +156,29 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 		} catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); }
 		finally { actions.current.delete(controller); if (!controller.signal.aborted) setBusy(false); }
 	};
+	/** To the WebFuzz page. A record that is not on screen yet is read first. */
+	const sendToWebFuzz = async (flowId: string, detail: TrafficFlowDetail | null) => {
+		const controller = new AbortController();
+		actions.current.add(controller);
+		setSending(flowId);
+		setSendError("");
+		try {
+			const loaded = detail ?? (await api<TrafficFlowDetail>(`/flows/${encodeURIComponent(flowId)}`, projectId, undefined, controller.signal));
+			if (!controller.signal.aborted) onSendToWebFuzz?.(trafficFlowRequest(loaded));
+		} catch (cause) {
+			if (!controller.signal.aborted) setSendError(cause instanceof Error ? cause.message : String(cause));
+		} finally {
+			actions.current.delete(controller);
+			if (!controller.signal.aborted) setSending(null);
+		}
+	};
 	if (!project) return <Page title={tx("流量", "Traffic")}><Empty description={tx("请先创建或选择项目", "Create or select a project first")} /></Page>;
 	return <Page title={tx("流量", "Traffic")} description={tx(`${project.name} 工作容器自动捕获的历史请求与连接`, `Historical requests and connections captured from ${project.name}'s work container`)} className="traffic-page"
 		extra={<><Button icon={<ReloadOutlined />} onClick={() => setRevision((value) => value + 1)}>{tx("刷新", "Refresh")}</Button>
 			{Object.values(filter).some((value) => value.trim()) ? <Button icon={<DownloadOutlined />} href={trafficExportUrl(projectId, filter)}>{tx("导出筛选结果", "Export filtered traffic")}</Button> : <Popconfirm title={tx("您还没有筛选，确定导出全部流量吗？", "No filters are set. Export all traffic?")} okText={tx("导出全部", "Export all")} cancelText={tx("取消", "Cancel")} onConfirm={() => { window.location.href = trafficExportUrl(projectId, filter); }}><Button icon={<DownloadOutlined />}>{tx("导出", "Export")}</Button></Popconfirm>}
 			<Button icon={<SettingOutlined />} disabled={!status} onClick={() => { setDraft(status?.config ?? null); setSettings(true); }}>{tx("设置", "Settings")}</Button></>}>
 		{error ? <Alert type="error" showIcon title={error} /> : null}
+		{sendError ? <Alert type="error" showIcon closable title={sendError} onClose={() => setSendError("")} /> : null}
 		{status?.error ? <Alert type="warning" showIcon title={tx("捕获受限，连接继续使用当前出口", "Capture degraded; connections keep using the selected egress")} description={status.error} /> : null}
 		{status?.state === "legacy" ? <Alert type="info" title={tx("该项目尚未使用常驻网关，请在项目页重建容器后启用自动捕获。重建前请备份容器可写层。", "This project needs a persistent gateway. Back up its container files, then rebuild it from the Projects page.")} /> : null}
 		<Section><Flex className="traffic-summary" justify="space-between" align="center" gap={16} wrap>
@@ -138,7 +186,7 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 			<Space><Typography.Text>{tx("自动刷新", "Auto refresh")}</Typography.Text><Switch checked={live} onChange={setLive} aria-label={tx("自动刷新", "Auto refresh")} /></Space>
 		</Flex></Section>
 		<Section><Space wrap className="traffic-filters">
-			<Input.Search allowClear placeholder={tx("搜索域名、路径或参数", "Search host, path or query")} aria-label={tx("搜索流量", "Search traffic")} onSearch={(q) => updateFilter({ q })} />
+			<Input.Search allowClear placeholder={tx("搜索域名、路径或参数", "Search host, path or query")} aria-label={tx("搜索流量", "Search traffic")} value={text} onChange={(event) => setText(event.target.value)} onSearch={(q) => updateFilter({ q })} />
 			<Input.Search allowClear maxLength={2048} placeholder={tx("搜索请求体或响应体", "Search request or response body")} aria-label={tx("搜索请求体或响应体", "Search request or response body")} onSearch={(body) => updateFilter({ body })} />
 			<Select aria-label={tx("协议", "Protocol")} value={filter.protocol} onChange={(protocol) => updateFilter({ protocol })} options={[{ value: "", label: tx("全部协议", "All protocols") }, ...["http", "https", "tcp", "udp", "icmp"].map((value) => ({ value, label: value.toUpperCase() }))]} />
 			<Select aria-label={tx("方法", "Method")} value={filter.method} onChange={(method) => updateFilter({ method })} options={[{ value: "", label: tx("全部方法", "All methods") }, ...["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECTION"].map((value) => ({ value, label: value === "CONNECTION" ? tx("连接", "Connection") : value }))]} />
@@ -149,7 +197,7 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 			<Popconfirm title={tx("删除选中的历史记录？", "Delete selected records?")} onConfirm={() => mutate("/flows/delete", { ids: checked, confirm: true })}><Button danger icon={<DeleteOutlined />} disabled={!checked.length || busy}>{tx("删除选中", "Delete selected")} ({checked.length})</Button></Popconfirm>
 			<Popconfirm title={tx("清空当前项目的全部流量历史？", "Clear all traffic history for this project?")} onConfirm={() => mutate("/clear", { confirm: true })}><Button danger disabled={busy || !status?.storage.flows}>{tx("清空历史", "Clear history")}</Button></Popconfirm>
 		</Space>}>
-			<Table<TrafficFlow> rowKey="id" size="small" loading={loading && !flows} dataSource={flows?.items ?? []} pagination={false} scroll={{ x: 1000 }} rowSelection={{ selectedRowKeys: checked, onChange: (keys) => setChecked(keys.map(String)) }}
+			<Table<TrafficFlow> rowKey="id" size="small" loading={loading && !flows} dataSource={flows?.items ?? []} pagination={false} scroll={{ x: 1172 }} rowSelection={{ selectedRowKeys: checked, onChange: (keys) => setChecked(keys.map(String)) }}
 				locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={status?.config.enabled ? tx("暂无匹配流量。新 HTTP/HTTPS 请求会出现在这里。", "No matching traffic. New HTTP/HTTPS requests appear here.") : tx("流量审计默认关闭，请在项目页或右上角设置中开启。", "Traffic audit is off by default. Enable it on the Projects page or in Settings.")} /> }}
 				columns={[
 					{ title: tx("时间", "Time"), width: 165, render: (_, row) => new Date(row.ts).toLocaleString() },
@@ -159,6 +207,10 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 					{ title: tx("状态", "Status"), width: 120, render: (_, row) => row.status ?? (trafficNote(row.note).reason?.includes("bypass") ? tx("旁路", "Bypassed") : trafficNote(row.note).state ?? "—") },
 					{ title: tx("发送 / 接收", "Sent / received"), width: 155, render: (_, row) => `${sizeText(row.reqSize)} / ${sizeText(row.respSize)}` },
 					{ title: tx("耗时", "Duration"), width: 100, render: (_, row) => row.durationMs === null ? "—" : `${row.durationMs} ms` },
+					// Only an HTTP exchange has a request to send on; the other protocols leave the cell empty.
+					...(onSendToWebFuzz ? [{ title: tx("操作", "Actions"), width: 172, render: (_: unknown, row: TrafficFlow) => isHttp(row) ? (
+						<Button type="link" size="small" icon={<SendOutlined />} loading={sending === row.id} disabled={sending !== null} onClick={() => void sendToWebFuzz(row.id, null)}>{tx("发送到 WebFuzz", "Send to WebFuzz")}</Button>
+					) : null }] : []),
 				]} />
 			<Flex justify="space-between" align="center" gap={12} className="traffic-pagination"><Typography.Text type="secondary">{tx(`匹配 ${flows?.total ?? 0} 条`, `${flows?.total ?? 0} matching records`)}</Typography.Text><Space>
 				<Button disabled={!previous.length || busy} onClick={() => { setCursor(previous.at(-1) ?? ""); setPrevious((values) => values.slice(0, -1)); setChecked([]); }}>{tx("上一页", "Previous")}</Button>
@@ -166,7 +218,10 @@ export function TrafficPage({ project }: { project: { id: string; name: string }
 				<Button disabled={!flows?.nextCursor || busy} onClick={() => { setPrevious((values) => [...values, cursor]); setCursor(flows?.nextCursor ?? ""); setChecked([]); }}>{tx("下一页", "Next")}</Button>
 			</Space></Flex>
 		</Section>
-		<Drawer title={tx("流量详情", "Traffic details")} open={selected !== null} onClose={() => setSelected(null)} size="min(1600px, 100vw)" destroyOnHidden>
+		<Drawer title={tx("流量详情", "Traffic details")} open={selected !== null} onClose={() => setSelected(null)} size="min(1600px, 100vw)" destroyOnHidden
+			extra={onSendToWebFuzz && detail && isHttp(detail) ? (
+				<Button icon={<SendOutlined />} loading={sending === selected} disabled={sending !== null} onClick={() => void sendToWebFuzz(selected ?? "", detail)}>{tx("发送到 WebFuzz", "Send to WebFuzz")}</Button>
+			) : null}>
 			{detailError ? <Alert type="error" title={detailError} action={<Button onClick={() => setRevision((value) => value + 1)}>{tx("重试", "Retry")}</Button>} /> : detail ? <TrafficDetails detail={detail} projectId={projectId} /> : <Spin />}
 		</Drawer>
 		<Drawer title={tx("流量设置", "Traffic settings")} open={settings} onClose={() => setSettings(false)} size={480} extra={<Button type="primary" loading={busy} disabled={!draft} onClick={() => draft && void mutate("/config", draft)}>{tx("保存", "Save")}</Button>}>

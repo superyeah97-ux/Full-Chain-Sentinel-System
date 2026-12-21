@@ -20,8 +20,10 @@ import { join } from "node:path";
 const SCRIPT = `#!/bin/sh
 # Test stand-in for docker. Only the subcommands the console issues are handled.
 # With SENTINEL_FAKE_DOCKER_LOG set, every invocation is appended, so a test can assert
-# what the console asked for (e.g. the flags a container was created with).
-[ -n "\${SENTINEL_FAKE_DOCKER_LOG:-}" ] && printf '%s\\n' "$*" >> "$SENTINEL_FAKE_DOCKER_LOG"
+# what the console asked for (e.g. the flags a container was created with). A container
+# script may span several lines; they are folded into one so that a line in the log is
+# always one docker call, and a line inside a script can never look like \`docker rm\`.
+[ -n "\${SENTINEL_FAKE_DOCKER_LOG:-}" ] && printf '%s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> "$SENTINEL_FAKE_DOCKER_LOG"
 state_dir="\${SENTINEL_FAKE_DOCKER_STATE:-}"
 # What run/start recorded beyond the state itself: the network a container was
 # created on and when it last started. Kept in a dot directory so \`ps\` (which
@@ -70,6 +72,8 @@ case "$cmd" in
 			resolver=""
 			watch_owner=""
 			watch_hash=""
+			work_root=""
+			mount_pairs=""
 			for arg in "$@"; do
 				[ "$prev" = "--name" ] && name="$arg"
 				[ "$prev" = "--network" ] && network="$arg"
@@ -79,12 +83,29 @@ case "$cmd" in
 						sentinel.watch.hash=*) watch_hash="\${arg#sentinel.watch.hash=}" ;;
 					esac
 				fi
+				if [ "$prev" = "-v" ]; then
+					case "$arg" in
+						*:/work) work_root="\${arg%:/work}" ;;
+						*:/work/*)
+							mount_src="\${arg%%:/work/*}"
+							mount_dest="\${arg#*:/work/}"
+							mount_pairs="\${mount_pairs}\${mount_dest}|\${mount_src}
+"
+							;;
+					esac
+				fi
 				case "$arg" in *:/etc/sentinel-gateway:ro) gateway_dir="\${arg%:/etc/sentinel-gateway:ro}" ;; esac
 				case "$arg" in *:/etc/resolv.conf) resolver="\${arg%:/etc/resolv.conf}" ;; esac
 				prev="$arg"
 			done
 			if [ -n "$name" ]; then
 				mark running "$name"
+				mkdir -p "$meta"
+				rm -f "$meta/$name.mounts"
+				if [ -n "$mount_pairs" ]; then printf '%s' "$mount_pairs" > "$meta/$name.mounts"; fi
+				if [ -n "$work_root" ]; then
+					printf '%s' "$work_root" > "$meta/$name.workroot"
+				fi
 				if [ -n "$gateway_dir" ]; then
 					printf '%s' "$gateway_dir" > "$meta/$name.gateway"
 					printf '%s' "$resolver" > "$meta/$name.resolver"
@@ -246,12 +267,22 @@ case "$cmd" in
 			export "$2"
 			shift 2
 		done
+		container_name="$1"
 		shift
 		# Remaining arguments: sh -c <script> zg <args...>
 		shift 2
 		script="$1"; shift
 		[ "$1" = "zg" ] && shift
 		root="\${SENTINEL_FAKE_WORKDIR:-/work}"
+		if [ -n "$container_name" ] && [ -f "$meta/$container_name.workroot" ]; then
+			root=$(cat "$meta/$container_name.workroot")
+		fi
+		if [ -n "$container_name" ] && [ -f "$meta/$container_name.mounts" ]; then
+			while IFS='|' read -r mount_dest mount_src; do
+				[ -n "$mount_dest" ] || continue
+				script=$(printf '%s' "$script" | sed "s#/work/\${mount_dest}#\${mount_src}#g")
+			done < "$meta/$container_name.mounts"
+		fi
 		script=$(printf '%s' "$script" | sed "s#/work#\${root}#g")
 		# Tooling the console keeps outside the work directory (the replayd binary
 		# lives in /opt/sentinel) is redirected too, so scripts that inspect or write
@@ -267,6 +298,12 @@ case "$cmd" in
 		i=0
 		while [ "$i" -lt "$count" ]; do
 			arg="$1"; shift
+			if [ -n "$container_name" ] && [ -f "$meta/$container_name.mounts" ]; then
+				while IFS='|' read -r mount_dest mount_src; do
+					[ -n "$mount_dest" ] || continue
+					arg=$(printf '%s' "$arg" | sed "s#/work/\${mount_dest}#\${mount_src}#g")
+				done < "$meta/$container_name.mounts"
+			fi
 			arg=$(printf '%s' "$arg" | sed "s#/work#\${root}#g")
 			set -- "$@" "$arg"
 			i=$((i + 1))

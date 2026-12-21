@@ -168,6 +168,12 @@ export const server = {
 					command: "curl -s https://example.com/",
 					cwd: "/work",
 				},
+				{
+					id: "id-2",
+					command: "echo '*/5 * * * * root /tmp/job' >> /etc/crontab",
+					cwd: "/work",
+					rule: { id: "persistence", title: "持久化", level: "high" },
+				},
 			],
 			allowedPrefixes: ["text"],
 			runningSessions: ["text"],
@@ -404,8 +410,6 @@ export const server = {
 				longToolCallMs: 1250,
 				timeoutMs: 1250,
 				redactSecrets: true,
-				engineTaskEpisodesPerHour: 60,
-				engineAnalysesPerHour: 6,
 				defaultStrategy: "steady",
 				defaultStrategies: [
 					{

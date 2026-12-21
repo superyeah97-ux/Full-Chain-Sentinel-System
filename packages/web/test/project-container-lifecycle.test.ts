@@ -25,8 +25,41 @@ import {
 	startProject,
 	stopProject,
 } from "../src/projects.ts";
-import type { SentinelEngine, SentinelEngineTask, SentinelEngineTaskStatus } from "../src/protocol.ts";
+import type {
+	SentinelEngine,
+	SentinelEngineTask,
+	SentinelEngineTaskStatus,
+	SentinelSwarmMember,
+	SentinelSwarmMemberStatus,
+} from "../src/protocol.ts";
 import { installFakeDocker } from "./fake-docker.ts";
+
+/** One fabricated legacy task row, used only to show a legacy run never blocks. */
+function task(status: SentinelEngineTaskStatus): SentinelEngineTask {
+	return {
+		id: "t1",
+		engineId: "e1",
+		title: "Web 面侦察",
+		objective: "找入口",
+		target: null,
+		workspace: "/work/tasks/t1",
+		status,
+		attempt: 1,
+		criteria: [],
+		roundLimit: 10,
+		pendingContinue: null,
+		presetId: null,
+		presetName: null,
+		sessionId: null,
+		startedAt: null,
+		endedAt: null,
+		summary: null,
+		error: null,
+		usage: null,
+		vulns: 0,
+		autoResume: false,
+	};
+}
 
 const roots: string[] = [];
 const restores: Array<() => void> = [];
@@ -97,7 +130,9 @@ test("starting clears the stop and recreates a container that is gone", async ()
 	expect(recreated.created).toBe(true);
 	const run = calls(logPath).findLast((line) => line.startsWith("run "));
 	expect(run).toContain(`--name ${project.container}`);
-	expect(run).toContain(`-v ${project.workDir}:/work`);
+	const mountRoot = join(agentDir, "executor-work", project.executorId ?? project.id);
+	expect(run).toContain(`-v ${mountRoot}:/work`);
+	expect(run).toContain(`-v ${project.workDir}:/work/${project.workDirName}`);
 });
 
 test("removing only the container keeps the project, its files and its data", async () => {
@@ -135,8 +170,12 @@ test("removing the project unregisters it and hands the work directory back to t
 
 test("only engines with work in flight block a container stop", () => {
 	// Fabricated engine records: the rule is what matters, not how they were built.
-	const base: Omit<SentinelEngine, "status" | "tasks"> = {
+	const base: Omit<SentinelEngine, "status" | "members"> = {
 		id: "e1",
+		architecture: "swarm",
+		kind: "engagement",
+		brief: null,
+		goal: null,
 		projectId: "p1",
 		projectName: "靶场",
 		name: "内网打点",
@@ -147,46 +186,59 @@ test("only engines with work in flight block a container stop", () => {
 		presetOptional: true,
 		limits: { concurrency: 2, roundLimit: 10, tokenLimit: null, timeLimitMin: null, maxRetries: 1 },
 		gateMode: "auto",
-		capabilities: { droid: false, ios: false, credentials: false },
-		supervision: null,
+		capabilities: { droid: false, ios: false, credentials: false, localBoard: true },
 		createdAt: 0,
 		startedAt: null,
 		endedAt: null,
 		schedule: null,
 		report: null,
 		reportVersions: [],
+		objects: [],
+		assignments: [],
+		artifacts: [],
+		reviews: [],
+		postCount: 0,
+		tasks: [],
 	};
-	const task = (status: SentinelEngineTaskStatus): SentinelEngineTask => ({
-		id: "t1",
+	const member = (status: SentinelSwarmMemberStatus): SentinelSwarmMember => ({
+		id: "m1",
 		engineId: "e1",
-		title: "Web 面侦察",
-		objective: "找入口",
-		target: null,
-		workspace: "/work/tasks/t1",
-		status,
-		attempt: 1,
-		criteria: [],
-		roundLimit: 10,
-		pendingContinue: null,
+		role: "executor",
+		name: "recon",
+		handle: "recon",
+		groupName: null,
 		presetId: null,
 		presetName: null,
+		workspace: null,
 		sessionId: null,
-		startedAt: null,
-		endedAt: null,
-		summary: null,
-		error: null,
+		status,
+		stateReason: status === "working" ? "working" : "idle",
+		stateDetail: null,
+		lastPostSeq: null,
 		usage: null,
 		vulns: 0,
-		autoResume: false,
+		createdAt: 0,
+		updatedAt: 0,
+		removedAt: null,
 	});
-	expect(engineHasWorkInFlight({ ...base, status: "running", tasks: [task("done")] })).toBe(true);
-	expect(engineHasWorkInFlight({ ...base, status: "scheduled", tasks: [] })).toBe(true);
-	expect(engineHasWorkInFlight({ ...base, status: "completed", tasks: [task("running")] })).toBe(true);
-	expect(engineHasWorkInFlight({ ...base, status: "completed", tasks: [task("queued")] })).toBe(true);
+	// A running or scheduled run always holds work, and so does a member still working.
+	expect(engineHasWorkInFlight({ ...base, status: "running", members: [member("waiting")] })).toBe(true);
+	expect(engineHasWorkInFlight({ ...base, status: "scheduled", members: [] })).toBe(true);
+	expect(engineHasWorkInFlight({ ...base, status: "completed", members: [member("working")] })).toBe(true);
 	// Finished, paused or stopped engines hold no work: stopping is allowed.
-	expect(engineHasWorkInFlight({ ...base, status: "paused", tasks: [task("done")] })).toBe(false);
-	expect(engineHasWorkInFlight({ ...base, status: "stopped", tasks: [task("aborted")] })).toBe(false);
-	expect(engineHasWorkInFlight({ ...base, status: "completed", tasks: [] })).toBe(false);
+	expect(engineHasWorkInFlight({ ...base, status: "paused", members: [member("waiting")] })).toBe(false);
+	expect(engineHasWorkInFlight({ ...base, status: "stopped", members: [member("waiting")] })).toBe(false);
+	expect(engineHasWorkInFlight({ ...base, status: "completed", members: [] })).toBe(false);
+	// A legacy run is read-only history; even a recorded running task never blocks a stop.
+	expect(
+		engineHasWorkInFlight({
+			...base,
+			architecture: "legacy",
+			status: "running",
+			members: [member("working")],
+			tasks: [task("running")],
+		}),
+	).toBe(false);
 });
 
 test("a work directory outside the projects root is refused", () => {

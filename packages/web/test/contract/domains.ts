@@ -85,6 +85,16 @@ export const DOMAINS = {
 		["get_gatekeeper_config", "save_gatekeeper_config", "test_judge", "gate_audit_query", "gate_audit_stats"],
 		["gatekeeper_config", "judge_test_result", "gate_audit", "gate_audit_stats"],
 	),
+	"command-rules": domain(
+		"规则模式的危险命令规则",
+		["get_command_rules", "save_command_rules", "test_command_rules"],
+		["command_rules", "command_rules_test_result"],
+	),
+	playbooks: domain(
+		"打法库",
+		["get_playbooks", "save_playbook", "delete_playbook", "test_playbooks"],
+		["playbooks", "playbooks_test_result"],
+	),
 	"permissions-presets": domain(
 		"权限、通知、预设 Agent 与指挥思路",
 		[
@@ -147,6 +157,22 @@ export const DOMAINS = {
 		],
 		["proxy_config", "project_proxy_saved", "singbox_pull_started", "singbox_pull_log", "singbox_pull_result"],
 	),
+	executors: domain(
+		"执行器",
+		[
+			"list_executors",
+			"add_executor",
+			"rename_executor",
+			"remove_executor",
+			"stop_executor",
+			"start_executor",
+			"recreate_executor",
+			"set_executor_proxy",
+			"switch_executor_node",
+			"set_project_executor",
+		],
+		["executors", "executor_proxy_saved"],
+	),
 	projects: domain(
 		"项目",
 		[
@@ -206,6 +232,9 @@ export const DOMAINS = {
 			"restore_vulns",
 			"purge_vulns",
 			"export_vulns",
+			"run_vuln_poc",
+			"vuln_poc_input",
+			"stop_vuln_poc",
 		],
 		[
 			"vulns",
@@ -219,6 +248,10 @@ export const DOMAINS = {
 			"vulns_restored",
 			"vulns_purged",
 			"vulns_export",
+			"vuln_poc_started",
+			"vuln_poc_failed",
+			"vuln_poc_output",
+			"vuln_poc_exit",
 		],
 	),
 	assets: domain(
@@ -352,8 +385,11 @@ export const DOMAINS = {
 			"engine_cancel_schedule",
 			"engine_delete",
 			"engine_add_targets",
-			"engine_steer_commander",
-			"engine_abort_task",
+			"engine_steer_coordinator",
+			"engine_board",
+			"engine_member_events",
+			"engine_local_board",
+			"engine_open_member_session",
 			"engine_task_events",
 			"engine_commander_events",
 			"engine_open_task_session",
@@ -362,7 +398,11 @@ export const DOMAINS = {
 		[
 			"engine_update",
 			"engine_commander_event",
-			"engine_task_event",
+			"engine_post",
+			"engine_board",
+			"engine_member_event",
+			"engine_member_events",
+			"engine_local_board",
 			"engines",
 			"engine_task_events",
 			"engine_commander_events",
@@ -419,10 +459,6 @@ export const DOMAINS = {
 			"supervisor_advice_action",
 			"save_supervisor_config",
 			"test_supervisor",
-			"engine_supervision_set",
-			"engine_supervision_run_now",
-			"engine_supervision_state",
-			"engine_supervision_advice_action",
 		],
 		[
 			"supervisor_state",
@@ -434,8 +470,6 @@ export const DOMAINS = {
 			"supervisor_detail",
 			"supervisor_config",
 			"supervisor_test_result",
-			"engine_supervision",
-			"engine_supervision_list",
 		],
 	),
 } satisfies Record<string, Domain>;

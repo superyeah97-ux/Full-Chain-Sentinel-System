@@ -1,11 +1,9 @@
 /**
- * Render smoke test for the projects page's container controls.
+ * Render smoke test for the projects page.
  *
- * A project's container and its data are separate: the page has to show which
- * state a container is in and offer the action that applies (start when it is
- * stopped or gone, stop when it runs), and the delete dialog has to offer both
- * scopes. The dialogs open from local state, so what is pinned here is the row
- * for each state plus the option list the dialog is built from.
+ * Projects own their records, working directory, and executor link. Container
+ * lifecycle, rebuild, and proxy actions belong to the executors page, so the
+ * project rows only show state and project-level actions.
  */
 
 import { createElement } from "react";
@@ -13,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { EMPTY_PROXY_CONFIG, type SentinelProjectInfo } from "../types.ts";
 import { ProjectsPage } from "./ProjectsPage.tsx";
-import { deleteConfirmMatches, PROJECT_REMOVE_OPTIONS } from "./ProjectDeleteDialog.tsx";
+import { deleteConfirmMatches } from "./ProjectDeleteDialog.tsx";
 import { projectProxyId } from "./ProjectProxyDialog.tsx";
 
 function project(overrides: Partial<SentinelProjectInfo> = {}): SentinelProjectInfo {
@@ -31,19 +29,15 @@ function project(overrides: Partial<SentinelProjectInfo> = {}): SentinelProjectI
 	};
 }
 
-function render(projects: SentinelProjectInfo[], activeId: string | null = projects[0]?.id ?? null): string {
+function render(projects: SentinelProjectInfo[], activeId: string | null = projects[0]?.id ?? null, busy = false): string {
 	return renderToStaticMarkup(
 		createElement(ProjectsPage, {
 			projects,
 			activeProject: projects.find((entry) => entry.id === activeId) ?? null,
-			busy: false,
+			busy,
 			proxyConfig: EMPTY_PROXY_CONFIG,
 			onCreate: async () => null,
-			onRecreate: async () => null,
 			onRemove: async () => null,
-			onStop: async () => null,
-			onStart: async () => null,
-			onSaveProxy: async () => null,
 		}),
 	);
 }
@@ -59,12 +53,48 @@ test("the table is 项目 / 会话 / 漏洞 / 操作 with the counts from the se
 	expect(html).toContain(">12</span>");
 });
 
+test("the executor has its own column with the shared project count", () => {
+	const html = render([
+		project({
+			id: "p1",
+			name: "共享项目",
+			executorId: "executor-1",
+			executorName: "客户内网执行器",
+			executorProjectCount: 3,
+		}),
+	]);
+	expect(html).toContain("执行器");
+	const cells = row(html, "共享项目").split("<td").slice(1);
+	expect(cells[1]).toContain("客户内网执行器 · 3");
+});
+
 test("project traffic audit defaults to off and reflects saved state", () => {
 	const off = render([project()]);
 	expect(off).toContain("流量审计");
 	expect(off).toContain('aria-checked="false"');
 	const on = render([project({ trafficAudit: true })]);
 	expect(on).toContain('aria-checked="true"');
+});
+
+test("a local project shows 本机, has no container actions, and disables traffic audit", () => {
+	const html = render([
+		project({
+			id: "local-project",
+			name: "本机项目",
+			executorId: "local",
+			executorKind: "local",
+			executorName: "本机",
+			executorProjectCount: 2,
+			container: "",
+			state: "running",
+		}),
+	]);
+	const localRow = row(html, "本机项目");
+	expect(localRow).toContain("本机");
+	expect(localRow).not.toContain(">停止<");
+	expect(localRow).not.toContain(">启动<");
+	expect(localRow).toContain('aria-checked="false"');
+	expect(localRow).toContain('disabled=""');
 });
 
 test("storage displays readable capacities, pending scans and partial results", () => {
@@ -78,16 +108,20 @@ test("storage displays readable capacities, pending scans and partial results", 
 	expect(render([project({ storage: { ...storage, bytes: 1024 ** 2, partial: true } })])).toContain("1.0 MB · 部分统计");
 });
 
-test("a running container offers stop, a stopped or missing one offers start", () => {
-	const running = render([project({ id: "p1", name: "运行中项目", state: "running" })]);
-	expect(running).toContain("停止");
-
-	const stopped = render([project({ id: "p2", name: "停过的项目", state: "stopped", manualStop: true })], null);
-	expect(stopped).toContain("启动");
-	expect(stopped).not.toContain(">停止<");
-
-	const missing = render([project({ id: "p3", name: "没容器的项目", state: "missing" })], null);
-	expect(missing).toContain("启动");
+test("project rows never offer container start, stop, rebuild, or proxy actions", () => {
+	for (const [name, state] of [
+		["运行中项目", "running"],
+		["停过的项目", "stopped"],
+		["没容器的项目", "missing"],
+	] as const) {
+		const rowHtml = row(render([project({ name, state, manualStop: state === "stopped" })], null), name);
+		expect(rowHtml).not.toContain(">停止<");
+		expect(rowHtml).not.toContain(">启动<");
+		expect(rowHtml).not.toContain("重建容器");
+		expect(rowHtml).not.toContain("代理设置");
+		expect(rowHtml).toContain('aria-label="' + name + ' 的更多操作"');
+	}
+	const missing = row(render([project({ name: "没容器的项目", state: "missing" })], null), "没容器的项目");
 	expect(missing).toContain("无容器");
 });
 
@@ -104,9 +138,41 @@ test("the state is labelled, including why a stopped container stopped", () => {
 	expect(exited).not.toContain("已停止（手动）");
 });
 
-test("the active project is marked in its row", () => {
+	test("the active project is marked in its row", () => {
 	const html = render([project({ id: "p1", name: "当前项目" }), project({ id: "p2", name: "别的项目" })], "p2");
 	expect(html).toContain("当前");
+});
+
+/** One project's table row, found by the name its first cell carries as a tooltip. */
+function row(html: string, name: string): string {
+	const found = html.split("<tr").filter((part) => part.includes(`title="${name}"`));
+	expect(found, name).toHaveLength(1);
+	const start = found[0] ?? "";
+	const end = start.indexOf("</tr>");
+	return end === -1 ? start : start.slice(0, end);
+}
+
+test("a run in the active project holds that project's row actions only", () => {
+	const rows = [
+		project({ id: "p1", name: "正在工作的项目", state: "running" }),
+		project({ id: "p2", name: "停着的别的项目", state: "stopped", manualStop: true }),
+		project({ id: "p3", name: "在跑的别的项目", state: "running" }),
+	];
+	const working = render(rows, "p1", true);
+	// While a run streams, the active project's destructive actions and traffic audit wait.
+	expect(row(working, "正在工作的项目").match(/disabled=""/g)).toHaveLength(2);
+	expect(row(working, "停着的别的项目")).not.toContain('disabled=""');
+	expect(row(working, "在跑的别的项目")).not.toContain('disabled=""');
+
+	// The active row remains locked even without a running container.
+	const own = render([project({ id: "p1", name: "没容器的当前项目", state: "missing" })], "p1", true);
+	const ownRow = row(own, "没容器的当前项目");
+	expect(ownRow.match(/disabled=""/g)).toHaveLength(2);
+
+	// Without a run every row is available.
+	const idle = render(rows, "p1", false);
+	for (const name of ["正在工作的项目", "停着的别的项目", "在跑的别的项目"])
+		expect(row(idle, name)).not.toContain('disabled=""');
 });
 
 test("each project exposes more actions without a standalone rename button", () => {
@@ -121,16 +187,6 @@ test("each project exposes more actions without a standalone rename button", () 
 test("only the exact project name unlocks the delete actions", () => {
 	expect(deleteConfirmMatches("靶场", "靶场")).toBe(true);
 	expect(deleteConfirmMatches("靶", "靶场")).toBe(false);
-});
-
-test("the delete dialog offers both scopes, the data one as the dangerous one", () => {
-	expect(PROJECT_REMOVE_OPTIONS.map((option) => option.scope)).toEqual(["container", "data"]);
-	const containerOnly = PROJECT_REMOVE_OPTIONS[0];
-	const withData = PROJECT_REMOVE_OPTIONS[1];
-	expect(containerOnly?.label).toBe("仅删除容器");
-	expect(containerOnly?.danger).toBe(false);
-	expect(withData?.label).toBe("删除项目数据");
-	expect(withData?.danger).toBe(true);
 });
 
 test("a proxied project carries the profile's name in the row", () => {

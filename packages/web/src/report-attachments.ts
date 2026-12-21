@@ -1,7 +1,7 @@
 /** Snapshot only evidence associated with this report, never the entire workspace. */
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { posix } from "node:path";
+import { posix, resolve } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { SentinelVulnerability } from "./protocol.ts";
 import { readProjectFile } from "./report-files.ts";
@@ -84,6 +84,8 @@ export async function collectReportAttachments(options: {
 	base?: string;
 	workDir?: string;
 	container?: string;
+	containerRoot?: string;
+	local?: boolean;
 	paths?: string[];
 	reservedBytes: number;
 }): Promise<ArchivedReportAttachment[]> {
@@ -110,9 +112,20 @@ export async function collectReportAttachments(options: {
 			if (!options.workDir) throw new Error("项目工作目录不可用，无法补收原始文件。");
 			const decoded = markdownUrl ? decodeURIComponent(source.split(/[?#]/, 1)[0]) : source;
 			if (!decoded || /^[a-z][a-z0-9+.-]*:/i.test(decoded) || decoded.startsWith("//"))
-				throw new Error("只支持项目内本地文件。");
-			const path = decoded.startsWith("/") ? decoded : posix.join(options.base ?? "/work", decoded);
-			const data = await readProjectFile(path, options.workDir, options.container, MAX_FILE_BYTES);
+				throw new Error(options.local ? "只支持本地文件路径，不支持远程 URL。" : "只支持项目内本地文件。");
+			const path = options.local
+				? resolve(options.base ?? options.workDir, decoded)
+				: decoded.startsWith("/")
+					? decoded
+					: posix.join(options.base ?? "/work", decoded);
+			const data = await readProjectFile(
+				path,
+				options.workDir,
+				options.container,
+				MAX_FILE_BYTES,
+				options.containerRoot,
+				options.local,
+			);
 			const name =
 				posix
 					.basename(path)

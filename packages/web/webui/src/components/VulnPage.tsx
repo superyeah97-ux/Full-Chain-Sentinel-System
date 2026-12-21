@@ -18,6 +18,7 @@
  */
 
 import {
+	CodeOutlined,
 	CopyOutlined,
 	DeleteOutlined,
 	DownloadOutlined,
@@ -44,6 +45,7 @@ import {
 	Select,
 	Skeleton,
 	Space,
+	Tabs,
 	Tag,
 	Timeline,
 	Tooltip,
@@ -51,6 +53,7 @@ import {
 } from "antd";
 import type { DescriptionsProps } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sourceLabelName } from "../../../src/agent-source.ts";
 import { getLanguage, t } from "../i18n.ts";
 import type {
 	SentinelEngine,
@@ -67,9 +70,12 @@ import type {
 	SessionInfoView,
 } from "../types.ts";
 import { SENTINEL_VULN_SEVERITIES, SENTINEL_VULN_SEVERITY_LABELS, SENTINEL_VULN_STATUS_LABELS } from "../types.ts";
+import { pocRunElapsed, pocRunDuration, type VulnPocRunView } from "../vuln-poc-runs.ts";
 import { Page, Section } from "../ui/Page.tsx";
 import { ResizableTitle, useResizableColumns } from "../ui/resizable-columns.tsx";
+import "./vuln-detail-tabs.css";
 import "./vulnerability-assets.css";
+import "./vuln-poc-run.css";
 
 const { Text } = Typography;
 
@@ -177,7 +183,7 @@ function severityForScore(score: number): SentinelVulnSeverity {
 }
 
 /** Copy button used by the packet and evidence blocks. */
-function CopyButton({ text, label = t("复制") }: { text: string; label?: string }) {
+export function CopyButton({ text, label = t("复制") }: { text: string; label?: string }) {
 	const [copied, setCopied] = useState(false);
 	return (
 		<Button
@@ -203,8 +209,8 @@ function vulnSource(source: string): string {
 	if (source === "主代理") return t("主代理");
 	if (source === "子代理") return t("子代理来源");
 	if (source.startsWith("子代理 ")) return `${t("子代理来源")} ${source.slice(4)}`;
-	const task = /^工程任务「(.+)」$/.exec(source);
-	if (task) return t("工程任务「{name}」", { name: task[1] ?? "" });
+	const agent = sourceLabelName(source);
+	if (agent) return t(agent.kind === "member" ? "工程成员「{name}」" : "工程任务「{name}」", { name: agent.name });
 	return source;
 }
 
@@ -284,8 +290,68 @@ export function VulnRetestConfirm({
 			onCancel={onCancel}
 			destroyOnHidden
 		>
-			<VulnRetestBody pending={pending} />
-		</Modal>
+				<VulnRetestBody pending={pending} />
+			</Modal>
+		);
+}
+
+/** The current time, read once a second while `live`: a running POC's clock ticks on it. */
+export function useNow(live: boolean): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (!live) return;
+		setNow(Date.now());
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, [live]);
+	return now;
+}
+
+/**
+ * The state of a POC run in one line: the first thing the eye needs.
+ *
+ * It states what happened — the exit code, or that the run was stopped — and
+ * reads no verdict into it. Whether the output matches the record's success
+ * criteria is the operator's call, the way the rating is everywhere else here.
+ */
+export function PocRunStatus({ view, now }: { view: VulnPocRunView; now: number }) {
+	if (!view.exit) {
+		return <Badge status="processing" text={t("运行中 · {clock}", { clock: pocRunElapsed(now - view.info.startedAt) })} />;
+	}
+	const { exit } = view;
+	const duration = pocRunDuration(exit.durationMs);
+	if (exit.stopped) return <Badge status="default" text={t("已停止 · 运行了 {duration}", { duration })} />;
+	if (exit.code === 0) return <Badge status="success" text={t("已结束 · 退出码 0 · {duration}", { duration })} />;
+	if (exit.code === null) return <Badge status="error" text={t("已结束 · 没有退出码 · {duration}", { duration })} />;
+	return <Badge status="error" text={t("已结束 · 退出码 {code} · {duration}", { code: exit.code, duration })} />;
+}
+
+/** What the last run of the record came to, left in the section once the terminal overlay is closed. */
+function PocLastRun({
+	last,
+	onViewOutput,
+	onRerun,
+}: {
+	last: VulnPocRunView;
+	onViewOutput: () => void;
+	onRerun: () => void;
+}) {
+	const now = useNow(!last.exit);
+	return (
+		<div className="poc-run-last">
+			<Text strong>{t("上次运行")}</Text>
+			<PocRunStatus view={last} now={now} />
+			<span className="poc-run-last__gap" />
+			<Button size="small" onClick={onViewOutput}>
+				{t("查看输出")}
+			</Button>
+			{/* One run of a record at a time: a second start is offered once this one is over. */}
+			{last.exit ? (
+				<Button size="small" onClick={onRerun}>
+					{t("重新运行")}
+				</Button>
+			) : null}
+		</div>
 	);
 }
 
@@ -478,14 +544,16 @@ export function VulnPage({
 			clear: () => onFiltersChange({ ...filters, engineId: undefined, taskId: undefined }),
 		});
 	}
-	if (filters.taskId) {
-		chips.push({
-			key: "task",
-			label: t("任务"),
-			value: activeEngine?.tasks.find((task) => task.id === filters.taskId)?.title ?? filters.taskId,
-			clear: () => onFiltersChange({ ...filters, taskId: undefined }),
-		});
-	}
+		if (filters.taskId) {
+			const member = activeEngine?.members.find((item) => item.id === filters.taskId);
+			const task = activeEngine?.tasks.find((item) => item.id === filters.taskId);
+			chips.push({
+				key: "task",
+				label: activeEngine?.architecture === "swarm" ? "成员" : t("任务"),
+				value: member ? `@${member.name}` : (task?.title ?? filters.taskId),
+				clear: () => onFiltersChange({ ...filters, taskId: undefined }),
+			});
+		}
 	for (const severity of filters.severity ?? []) {
 		chips.push({
 			key: `severity:${severity}`,
@@ -758,16 +826,20 @@ export function VulnPage({
 			</label>
 			<label className="vulnhub-filters__field">
 				<span>{t("任务（先选工程）")}</span>
-				<Select
-					size="small"
-					value={filters.taskId ?? ""}
-					disabled={!filters.engineId}
-					onChange={(value) => onFiltersChange({ ...filters, taskId: value || undefined })}
-					options={[
-						{ value: "", label: filters.engineId ? t("不限任务") : t("先选工程") },
-						...(activeEngine?.tasks ?? []).map((task) => ({ value: task.id, label: task.title })),
-					]}
-				/>
+					<Select
+						size="small"
+						value={filters.taskId ?? ""}
+						disabled={!filters.engineId}
+						onChange={(value) => onFiltersChange({ ...filters, taskId: value || undefined })}
+						options={[
+							{ value: "", label: filters.engineId ? t("不限任务") : t("先选工程") },
+							...(activeEngine?.architecture === "swarm"
+								? activeEngine.members
+										.filter((member) => member.role !== "coordinator")
+										.map((member) => ({ value: member.id, label: `@${member.name}` }))
+								: (activeEngine?.tasks ?? []).map((task) => ({ value: task.id, label: task.title }))),
+						]}
+					/>
 			</label>
 			<label className="vulnhub-filters__field">
 				<span>{t("等级")}</span>
@@ -1133,6 +1205,17 @@ function EvidenceBlock({
 	);
 }
 
+/**
+ * A part of the submission that was left empty. The heading stays, so every
+ * record lists the same things under each tab.
+ */
+function Missing() {
+	return <Text type="secondary">{t("未提供")}</Text>;
+}
+
+/** The detail's three tabs: what the finding is, how it is reproduced, and what else came with it. */
+type VulnDetailTab = "info" | "repro" | "other";
+
 export function VulnDetailBody({
 	vuln,
 	preview,
@@ -1145,6 +1228,8 @@ export function VulnDetailBody({
 	onRestore,
 	onRequestPurge,
 	onRequestRetest,
+	pocRun,
+	focusPoc,
 }: {
 	vuln: SentinelVulnerability;
 	/** Preview of a file referenced by this record's evidence, when one was requested. */
@@ -1162,6 +1247,20 @@ export function VulnDetailBody({
 	onRequestPurge: (id: string) => void;
 	/** Ask to retest this record; the console confirms before anything starts. */
 	onRequestRetest: (id: string) => void;
+	/** The record's POC as the console can run it; left out where there is nothing to run. */
+	pocRun?: {
+		/** The newest run of this record the console has seen, finished or still going. */
+		last: VulnPocRunView | null;
+		/** Ask to run; the console confirms before anything starts. */
+		onRun: () => void;
+		/** Show the output of the last run in the terminal overlay. */
+		onViewOutput: () => void;
+	};
+	/**
+	 * Open on the reproduction tab and bring the POC section into view. A run
+	 * takes the detail's place, so coming back lands on it.
+	 */
+	focusPoc?: boolean;
 }) {
 	const [severity, setSeverity] = useState<SentinelVulnSeverity>(vuln.severity);
 	const [cvss, setCvss] = useState(String(vuln.cvss));
@@ -1170,6 +1269,38 @@ export function VulnDetailBody({
 	const [savedAt, setSavedAt] = useState<Date | null>(null);
 	/** A recycled record is read-only: it goes back before anything else can happen to it. */
 	const recycled = Boolean(vuln.deletedAt);
+	// That includes its POC: nothing is run from the recycle bin, and no earlier run
+	// is reopened from there.
+	const runnable = pocRun && !recycled ? pocRun : undefined;
+	const pocRef = useRef<HTMLDivElement | null>(null);
+	/**
+	 * The tab on screen. A detail that comes back from the terminal overlay, where
+	 * the record's POC ran, opens on the reproduction tab; the drawer mounts the
+	 * body afresh each time it opens, so the first tab is read off `focusPoc` once.
+	 */
+	const [tab, setTab] = useState<VulnDetailTab>(focusPoc ? "repro" : "info");
+
+	// The drawer reopens at its top, and the POC section sits under the packet card.
+	// It is brought into view on the next frame, and once more after the drawer's
+	// opening motion, which moves it.
+	useEffect(() => {
+		if (!focusPoc) return;
+		const scrollToPoc = (): void => {
+			const section = pocRef.current;
+			const scroller = section?.closest<HTMLElement>(".ant-drawer-body");
+			if (!section || !scroller) return;
+			// The tab bar sticks to the top of the drawer: the section lands under it, not behind it.
+			const bar = section.closest(".vulnhub-tabs")?.querySelector<HTMLElement>(".ant-tabs-nav");
+			const barSpace = (bar?.offsetHeight ?? 0) + (bar ? Number.parseFloat(getComputedStyle(bar).marginBottom) : 0);
+			scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - barSpace - 12;
+		};
+		const frame = requestAnimationFrame(scrollToPoc);
+		const timer = window.setTimeout(scrollToPoc, 380);
+		return () => {
+			cancelAnimationFrame(frame);
+			window.clearTimeout(timer);
+		};
+	}, [focusPoc]);
 
 	// A refreshed record (after an immediate save, or a submission from another
 	// console) re-seeds the editors; keeping stale edits would fight the record.
@@ -1323,7 +1454,11 @@ export function VulnDetailBody({
 							{isAgentRating(vuln.review) ? `${t("自评")} CVSS ` : "CVSS "}
 							{vuln.cvss.toFixed(1)}
 						</Text>
-						{vuln.cvssVector ? <Text code>{vuln.cvssVector}</Text> : null}
+						{vuln.cvssVector ? (
+							<Text code className="vulnhub-vector" title={vuln.cvssVector}>
+								{vuln.cvssVector}
+							</Text>
+						) : null}
 						<Tag color={STATUS_COLORS[vuln.status]} variant="filled">
 							{SENTINEL_VULN_STATUS_LABELS[vuln.status]}
 						</Tag>
@@ -1430,83 +1565,163 @@ export function VulnDetailBody({
 			</>
 		)}
 
-			<Section title={t("漏洞详情")}>
-				<pre className="vulnhub-pre">{vuln.description}</pre>
-			</Section>
-
-			<Section
-				title={t("原始数据包")}
-				extra={<CopyButton text={vuln.packet} label={t("复制数据包")} />}
-			>
-				<pre className="vulnhub-pre">{vuln.packet}</pre>
-			</Section>
-
-			{vuln.poc ? <Section title={t("一键复现 POC")} extra={<Space><CopyButton text={vuln.poc.script} label={t("复制脚本")} /><Button icon={<DownloadOutlined />} onClick={() => {
-				if (!vuln.poc) return;
-				const url = URL.createObjectURL(new Blob([vuln.poc.script], { type: "text/plain;charset=utf-8" }));
-				const link = document.createElement("a"); link.href = url; link.download = vuln.poc.filename; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-			}}>{t("下载 POC")}</Button></Space>}>
-				<Text code>{vuln.poc.filename}</Text>
-				<pre className="vulnhub-pre">{vuln.poc.script}</pre>
-				<Text strong>{t("执行命令")}</Text><pre className="vulnhub-pre">{vuln.poc.command}</pre>
-				<Text strong>{t("成功判定")}</Text><pre className="vulnhub-pre">{vuln.poc.successCriteria}</pre>
-				<Text strong>{t("实际执行输出")}</Text><pre className="vulnhub-pre">{vuln.poc.output}</pre>
-			</Section> : <Alert type="info" showIcon title={t("历史记录未提供一键复现 POC")} />}
-
-			{vuln.repro ? (
-				<Section title={t("复现步骤")}>
-					<pre className="vulnhub-pre">{vuln.repro}</pre>
-				</Section>
-			) : null}
-
-			{vuln.evidence.length > 0 ? (
-				<Section title={t("证据")}>
-					<div className="vulnhub-evidence-list">
-						{vuln.evidence.map((item, index) => (
-							<EvidenceBlock
-								key={`${item.kind}-${item.path ?? item.command ?? index}`}
-								item={item}
-								index={index}
-								preview={preview}
-								onPreview={onPreview}
-							/>
-						))}
-					</div>
-				</Section>
-			) : null}
-
-			{vuln.remediation ? (
-				<Section title={t("修复建议")}>
-					<pre className="vulnhub-pre">{vuln.remediation}</pre>
-				</Section>
-			) : null}
-
-			{vuln.references && vuln.references.length > 0 ? (
-				<Section title={t("参考")}>
-					<ul className="vulnhub-refs">
-						{vuln.references.map((reference) => (
-							<li key={reference}>{reference}</li>
-						))}
-					</ul>
-				</Section>
-			) : null}
-
-			<Section title={t("处理时间线")}>
-				<Timeline
-					items={vuln.notes.map((entry, index) => ({
-						key: `${entry.at}-${index}`,
+			{/* Every pane is rendered from the start rather than on its first view: they
+			    are a few text blocks, and the detail then reads the same in a static
+			    render, which is what the hub's tests look at. */}
+			<Tabs
+				className="vulnhub-tabs"
+				activeKey={tab}
+				onChange={(key) => setTab(key as VulnDetailTab)}
+				items={[
+					{
+						key: "info",
+						label: t("漏洞信息"),
+						forceRender: true,
 						children: (
-							<div className="vulnhub-timeline__row">
-								<Text type="secondary" className="vulnhub-timeline__at">
-									{formatWhen(entry.at)}
-								</Text>
-								<Text strong>{entry.author}</Text>
-								<Text>{entry.text}</Text>
-							</div>
+							<>
+								<Section title={t("漏洞详情")}>
+									{vuln.description ? <pre className="vulnhub-pre">{vuln.description}</pre> : <Missing />}
+								</Section>
+								<Section title={t("复现步骤")}>
+									{vuln.repro ? <pre className="vulnhub-pre">{vuln.repro}</pre> : <Missing />}
+								</Section>
+								<Section title={t("修复建议")}>
+									{vuln.remediation ? <pre className="vulnhub-pre">{vuln.remediation}</pre> : <Missing />}
+								</Section>
+							</>
 						),
-					}))}
-				/>
-			</Section>
+					},
+					{
+						key: "repro",
+						label: t("漏洞复现"),
+						forceRender: true,
+						children: (
+							<>
+								<Section
+									title={t("原始数据包")}
+									extra={vuln.packet ? <CopyButton text={vuln.packet} label={t("复制数据包")} /> : undefined}
+								>
+									{vuln.packet ? <pre className="vulnhub-pre">{vuln.packet}</pre> : <Missing />}
+								</Section>
+								{vuln.poc ? (
+									<div ref={pocRef}>
+										<Section
+											title={t("一键复现 POC")}
+											extra={
+												<Space size={4}>
+													<CopyButton text={vuln.poc.script} label={t("复制脚本")} />
+													<Button
+														icon={<DownloadOutlined />}
+														onClick={() => {
+															if (!vuln.poc) return;
+															const url = URL.createObjectURL(
+																new Blob([vuln.poc.script], { type: "text/plain;charset=utf-8" }),
+															);
+															const link = document.createElement("a");
+															link.href = url;
+															link.download = vuln.poc.filename;
+															document.body.appendChild(link);
+															link.click();
+															link.remove();
+															window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+														}}
+													>
+														{t("下载 POC")}
+													</Button>
+													{runnable ? (
+														<Button type="primary" icon={<CodeOutlined />} onClick={runnable.onRun}>
+															{t("在终端中运行")}
+														</Button>
+													) : null}
+												</Space>
+											}
+										>
+											{runnable?.last ? (
+												<PocLastRun last={runnable.last} onViewOutput={runnable.onViewOutput} onRerun={runnable.onRun} />
+											) : null}
+											<div className="vulnhub-poc">
+												<div className="vulnhub-poc__block">
+													<Text code className="vulnhub-poc__label">{vuln.poc.filename}</Text>
+													<pre className="vulnhub-pre">{vuln.poc.script}</pre>
+												</div>
+												<div className="vulnhub-poc__block">
+													<Text className="vulnhub-poc__label">{t("执行命令")}</Text>
+													<pre className="vulnhub-pre">{vuln.poc.command}</pre>
+												</div>
+												<div className="vulnhub-poc__block">
+													<Text className="vulnhub-poc__label">{t("成功判定")}</Text>
+													<pre className="vulnhub-pre">{vuln.poc.successCriteria}</pre>
+												</div>
+												{/* The agent's own output, as submitted. It is named for when it was
+												    taken, so that it is not mistaken for what a run prints now. */}
+												<div className="vulnhub-poc__block">
+													<Text className="vulnhub-poc__label">{t("提交时输出")}</Text>
+													<pre className="vulnhub-pre">{vuln.poc.output}</pre>
+												</div>
+											</div>
+										</Section>
+									</div>
+								) : (
+									<Alert type="info" showIcon title={t("历史记录未提供一键复现 POC")} />
+								)}
+							</>
+						),
+					},
+					{
+						key: "other",
+						label: t("其他"),
+						forceRender: true,
+						children: (
+							<>
+								<Section title={t("证据")}>
+									{vuln.evidence.length > 0 ? (
+										<div className="vulnhub-evidence-list">
+											{vuln.evidence.map((item, index) => (
+												<EvidenceBlock
+													key={`${item.kind}-${item.path ?? item.command ?? index}`}
+													item={item}
+													index={index}
+													preview={preview}
+													onPreview={onPreview}
+												/>
+											))}
+										</div>
+									) : (
+										<Missing />
+									)}
+								</Section>
+								<Section title={t("参考")}>
+									{vuln.references && vuln.references.length > 0 ? (
+										<ul className="vulnhub-refs">
+											{vuln.references.map((reference) => (
+												<li key={reference}>{reference}</li>
+											))}
+										</ul>
+									) : (
+										<Missing />
+									)}
+								</Section>
+								<Section title={t("处理时间线")}>
+									<Timeline
+										items={vuln.notes.map((entry, index) => ({
+											key: `${entry.at}-${index}`,
+											children: (
+												<div className="vulnhub-timeline__row">
+													<Text type="secondary" className="vulnhub-timeline__at">
+														{formatWhen(entry.at)}
+													</Text>
+													<Text strong>{entry.author}</Text>
+													<Text>{entry.text}</Text>
+												</div>
+											),
+										}))}
+									/>
+								</Section>
+							</>
+						),
+					},
+				]}
+			/>
 		</div>
 	);
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Button, Empty } from "antd";
 import { Page } from "./ui/Page.tsx";
 import type { CodeVulnTag } from "../../src/code-vuln-tags.ts";
+import type { WebFuzzRequest } from "../../src/webfuzz-types.ts";
 import { AboutPage } from "./components/AboutPage.tsx";
 import { ReportCenterPage } from "./components/ReportCenterPage.tsx";
 import { CredentialsPage } from "./components/CredentialsPage.tsx";
@@ -10,7 +11,7 @@ import { ApprovalQueue } from "./components/ApprovalQueue.tsx";
 import { JUDGE_LOAD_TEST_SIZE } from "./components/model-ui.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { ConsoleShell } from "./shell/ConsoleShell.tsx";
-import type { PluginNavEntry } from "./shell/navigation.tsx";
+import { LOCAL_DISABLED_PAGES, type PluginNavEntry } from "./shell/navigation.tsx";
 import { ConsentGate } from "./components/ConsentGate.tsx";
 import { PageBoundary } from "./components/PageBoundary.tsx";
 import { BranchModal } from "./components/BranchModal.tsx";
@@ -22,6 +23,7 @@ import { IosPage } from "./components/IosPage.tsx";
 import { EnginePage } from "./components/EnginePage.tsx";
 import { EnvironmentPanel } from "./components/EnvironmentPanel.tsx";
 import { FilePanel, type FilePanelState, type FolderArchiveState, saveDownload } from "./components/FilePanel.tsx";
+import { containerFileApiPath, containerFileUiPath, fileName } from "./file-paths.ts";
 import { TerminalPanel } from "./components/TerminalPanel.tsx";
 import { publishTerminal } from "./terminal-bus.ts";
 import { GateAuditPage } from "./components/GateAuditPage.tsx";
@@ -48,10 +50,15 @@ import { PocSourcesPanel } from "./components/PocSourcesPanel.tsx";
 import { type PresetImportNotice, PresetPanel } from "./components/PresetPanel.tsx";
 import { ProjectGate } from "./components/ProjectGate.tsx";
 import { ProjectsPage } from "./components/ProjectsPage.tsx";
+import { ExecutorsPage } from "./components/ExecutorsPage.tsx";
 import { ProxyPage } from "./components/ProxyPage.tsx";
 import { RunFold } from "./components/RunFold.tsx";
 import { SecurityPanel } from "./components/SecurityPanel.tsx";
 import { NetworkSecurityPanel } from "./components/NetworkSecurityPanel.tsx";
+import { NetworkToolsPanel } from "./components/NetworkToolsPanel.tsx";
+import { ContainerHostsPanel } from "./components/ContainerHostsPanel.tsx";
+import { CommandRulesPanel } from "./components/CommandRulesPanel.tsx";
+import { PlaybooksPanel, type PlaybookActionOutcome } from "./components/PlaybooksPanel.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
 import { SettingsPanel } from "./components/SettingsPanel.tsx";
 import { SubagentPanel } from "./components/SubagentPanel.tsx";
@@ -60,6 +67,7 @@ import { SupervisorSettingsPanel } from "./components/SupervisorSettingsPanel.ts
 import { SupervisorFloatingWindow } from "./components/SupervisorFloatingWindow.tsx";
 import { AssetLibraryPage } from "./components/AssetLibraryPage.tsx";
 import { OutputViewer, ToolCard } from "./components/ToolCard.tsx";
+import { VulnPocRunConfirm, VulnPocRunPanel } from "./components/VulnPocRunPanel.tsx";
 import { VulnDetail, VulnPage, VulnRetestConfirm } from "./components/VulnPage.tsx";
 import { groupRuns, isInSnapshot, messageKey, runFoldState, textFromContent } from "./transcript.ts";
 import type {
@@ -86,6 +94,7 @@ import type {
 	SentinelBuiltinModelDefaults,
 	SentinelBuiltinModelPreset,
 	SentinelWebSearchConfigView,
+	SentinelWebSearchProvider,
 	SentinelAssetPlatform,
 	SentinelClientMessage,
 	SentinelCodeActivityFilter,
@@ -98,10 +107,14 @@ import type {
 	SentinelCodeMonitor,
 	SentinelCodeMonitorDetail,
 	SentinelCodeMonitorInput,
+	SentinelCommandRuleTestResult,
+	SentinelCommandRules,
 	SentinelDoctrineView,
 	SentinelEngine,
-	SentinelEngineSupervisionView,
+	SentinelSwarmBoardSnapshot,
+	SentinelSwarmLocalBoard,
 	SentinelEnvReport,
+	SentinelExecutorInfo,
 	SentinelFileEntry,
 	SentinelFilePreview,
 	SentinelForkPoint,
@@ -119,6 +132,9 @@ import type {
 	SentinelPermissionPreset,
 	SentinelPermissionSet,
 	SentinelPermissionsConfig,
+	SentinelPlaybookSignal,
+	SentinelPlaybookTestResult,
+	SentinelPlaybookView,
 	SentinelPoc,
 	SentinelPocFilters,
 	SentinelPocImportProgress,
@@ -158,6 +174,7 @@ import type {
 	SentinelToolInfo,
 	SentinelVulnFilters,
 	SentinelVulnStats,
+	SentinelVulnerability,
 	SentinelVulnSummary,
 	SentinelVulnUpdate,
 } from "./types.ts";
@@ -171,6 +188,7 @@ import {
 import { ProjectAction } from "./project-actions.ts";
 import { SentinelConnection } from "./ws.ts";
 import { VulnDetailRequest, type VulnDetailView } from "./vuln-detail-request.ts";
+import { lastRunOf, pocRunTrafficQuery, VulnPocRuns } from "./vuln-poc-runs.ts";
 import { useDetailRequest } from "./detail-request.ts";
 import { getLanguage, storeLanguage, t } from "./i18n.ts";
 
@@ -259,8 +277,19 @@ function goalMarkerElapsed(messages: unknown[], marker: AgentMessageView): numbe
 	return undefined;
 }
 
+function containerRootOf(
+	project: { executorKind?: string; containerRoot?: string } | null | undefined,
+): string | undefined {
+	return project && project.executorKind !== "local" ? project.containerRoot : undefined;
+}
+
 function toolCommandOf(message: AgentMessageView, commands: Map<string, string>): string | undefined {
 	return message.role === "toolResult" ? commands.get(message.toolCallId) : undefined;
+}
+
+/** Raw arguments of the tool call a result message answers, when the transcript has them. */
+function toolArgsOf(message: AgentMessageView, args: Map<string, Record<string, unknown>>): Record<string, unknown> | undefined {
+	return message.role === "toolResult" ? args.get(message.toolCallId) : undefined;
 }
 
 /** Whether an assistant turn carries something to render on its own. */
@@ -364,7 +393,10 @@ export function App() {
 	const [reportRefresh, setReportRefresh] = useState(0);
 	const [credentialRefresh, setCredentialRefresh] = useState(0);
 	const [threatRefresh, setThreatRefresh] = useState(0);
-	const [webFuzzImport, setWebFuzzImport] = useState<{ projectId: string; flowId: string } | null>(null);
+	/** What the WebFuzz page is opened with: a MITM flow to read there, or a request already made out of a traffic-audit record. */
+	const [webFuzzImport, setWebFuzzImport] = useState<
+		{ projectId: string; flowId: string } | { projectId: string; request: WebFuzzRequest } | null
+	>(null);
 	/**
 	 * Console authentication: the console renders only once the session is
 	 * confirmed; otherwise the login (or first-run setup) screen replaces it.
@@ -380,7 +412,9 @@ export function App() {
 	const [branchOpen, setBranchOpen] = useState(() => localStorage.getItem("sentinel-branch-open") === "1");
 	const [projects, setProjects] = useState<SentinelProjectInfo[]>([]);
 	const [activeProject, setActiveProject] = useState<SentinelProjectInfo | null>(null);
+	const [executors, setExecutors] = useState<SentinelExecutorInfo[]>([]);
 	const [projectAction] = useState(() => new ProjectAction());
+	const [executorAction] = useState(() => new ProjectAction());
 	const [tree, setTree] = useState<SessionTreeNodeView[]>([]);
 	const [leafId, setLeafId] = useState<string | null>(null);
 	const [forkPoints, setForkPoints] = useState<SentinelForkPoint[]>([]);
@@ -388,7 +422,6 @@ export function App() {
 	/** The persistent-goal start dialog. It is only reachable in auto mode. */
 	const [goalOpen, setGoalOpen] = useState(false);
 	const [connected, setConnected] = useState(false);
-	const [connectionWarning, setConnectionWarning] = useState(false);
 	/**
 	 * Whether the active session is running right now. The server only broadcasts a
 	 * snapshot when a run starts and ends, so the events are what keep this current
@@ -415,6 +448,7 @@ export function App() {
 	// The page's own messages arrive before the environment check they trigger, so
 	// whichever landed last is what the 代理 page shows.
 	const proxyView = proxyConfig ?? envReport?.proxies ?? EMPTY_PROXY_CONFIG;
+	const envReportLocal = envReport?.items.some((entry) => entry.id === "local-shell") ?? false;
 	/** A `docker pull` of the sing-box image is in flight. */
 	const [pullingSingboxImage, setPullingSingboxImage] = useState(false);
 	const [proxyPullLog, setProxyPullLog] = useState<string[]>([]);
@@ -428,6 +462,14 @@ export function App() {
 	const [fileEntries, setFileEntries] = useState<SentinelFileEntry[]>([]);
 	const [filePreview, setFilePreview] = useState<SentinelFilePreview | null>(null);
 	const [fileBusy, setFileBusy] = useState(false);
+	const fileLocal = snapshot?.project?.executorKind === "local";
+	const fileContainerRoot = containerRootOf(snapshot?.project);
+	const fileRoot = fileLocal
+		? snapshot?.project?.cwd ?? "/work"
+		: snapshot?.project?.containerRoot ?? "/work";
+	useEffect(() => {
+		if (fileLocal && LOCAL_DISABLED_PAGES.has(page)) setPage("dashboard");
+	}, [fileLocal, page]);
 	/** The async folder archive shown in the file panel; survives closing the panel. */
 	const [folderArchive, setFolderArchive] = useState<FolderArchiveState | null>(null);
 	const folderArchiveRef = useRef<FolderArchiveState | null>(null);
@@ -473,6 +515,23 @@ export function App() {
 	/** Ids awaiting the retest confirmation, and the retest conversation that was started. */
 	const [vulnRetestPending, setVulnRetestPending] = useState<string[] | null>(null);
 	const [vulnRetest, setVulnRetest] = useState<{ sessionPath: string; count: number } | null>(null);
+	/** Every POC run this page has seen, finished ones included: the drawer's 「上次运行」 reads them. */
+	const [vulnPocRuns] = useState(() => new VulnPocRuns());
+	const vulnPocSnapshot = useSyncExternalStore(vulnPocRuns.subscribe, vulnPocRuns.snapshot, vulnPocRuns.snapshot);
+	/** The record whose POC the terminal overlay shows, and how many starts that overlay has been asked for. */
+	const [vulnPocPanel, setVulnPocPanel] = useState<{ vuln: SentinelVulnerability; starts: number } | null>(null);
+	/** The record whose POC the confirmation is about to run; null when no dialog is open. */
+	const [vulnPocConfirm, setVulnPocConfirm] = useState<SentinelVulnerability | null>(null);
+	/** Why the last start of a record began nothing, with the record it was for; that record's overlay shows it, with a retry. */
+	const [vulnPocFailure, setVulnPocFailure] = useState<{ id: string; error: string } | null>(null);
+	/** Set when the detail is reopened from the terminal overlay, so that it lands on the POC section. */
+	const [vulnPocFocus, setVulnPocFocus] = useState(false);
+	/** The search the traffic page is to open on, brought by a jump; dropped as soon as that visit has read it. */
+	const [trafficSearch, setTrafficSearch] = useState<string | null>(null);
+	useEffect(() => {
+		// The page reads it when it mounts, and switching to it is what mounts it. Kept past that, it would filter a later visit.
+		if (page === "traffic" && trafficSearch !== null) setTrafficSearch(null);
+	}, [page, trafficSearch]);
 	/** Asset inventory: paged list, project-wide counts, filters and open detail. */
 	const [assetItems, setAssetItems] = useState<SentinelAssetSummary[]>([]);
 	const [assetStats, setAssetStats] = useState<SentinelAssetStats>({
@@ -591,6 +650,9 @@ export function App() {
 	/** The last 导入 reply, kept until the next one replaces it. */
 	const [presetImport, setPresetImport] = useState<PresetImportNotice | null>(null);
 	const [commanderEvents, setCommanderEvents] = useState<Record<string, SentinelSubagentEvent[]>>({});
+	const [engineMemberEvents, setEngineMemberEvents] = useState<Record<string, SentinelSubagentEvent[]>>({});
+	const [engineBoards, setEngineBoards] = useState<Record<string, SentinelSwarmBoardSnapshot>>({});
+	const [engineLocalBoards, setEngineLocalBoards] = useState<Record<string, SentinelSwarmLocalBoard[]>>({});
 	const [engineTaskEvents, setEngineTaskEvents] = useState<Record<string, SentinelSubagentEvent[]>>({});
 	/** Model screen: the library, the role assignments, and each role's effective endpoint. */
 	const [modelLibrary, setModelLibrary] = useState<SentinelModelLibraryView | null>(null);
@@ -602,6 +664,12 @@ export function App() {
 		// Matches the server's defaults: MCP tools judged, plugin tools not.
 		mcpTools: { enabled: true, includePlugins: false },
 	});
+	/** Rule mode's rules; null until the settings page's first read has answered. */
+	const [commandRules, setCommandRules] = useState<SentinelCommandRules | null>(null);
+	/** The playbook cards and the built-in signals; null until the 打法库 page's first read has answered. */
+	const [playbooks, setPlaybooks] = useState<{ playbooks: SentinelPlaybookView[]; signals: SentinelPlaybookSignal[] } | null>(
+		null,
+	);
 	const [gateItems, setGateItems] = useState<SentinelGateDecision[]>([]);
 	/**
 	 * The landing page's command stream: the active project's ten latest
@@ -640,6 +708,10 @@ export function App() {
 	const assetTestResolverRef = useRef<((result: SentinelTestResult | null) => void) | null>(null);
 	const mcpTestResolverRef = useRef<((result: SentinelMcpTestResult | null) => void) | null>(null);
 	const judgeTestResolverRef = useRef<((result: { result: SentinelTestResult; raw?: string } | null) => void) | null>(null);
+	const commandRulesTestResolverRef = useRef<((result: SentinelCommandRuleTestResult | null) => void) | null>(null);
+	const playbooksTestResolverRef = useRef<((result: SentinelPlaybookTestResult | null) => void) | null>(null);
+	/** Settles a save or a delete: with the cards' reply, or with the refusal that came as an error. */
+	const playbookActionResolverRef = useRef<((outcome: PlaybookActionOutcome) => void) | null>(null);
 	const judgeLoadResolverRef = useRef<((outcome: { result: SentinelTestResult; load?: SentinelJudgeLoadReport } | null) => void) | null>(
 		null,
 	);
@@ -657,16 +729,12 @@ export function App() {
 		longToolCallMs: 120000,
 		timeoutMs: 180000,
 		redactSecrets: true,
-		engineTaskEpisodesPerHour: 60,
-		engineAnalysesPerHour: 6,
 		defaultStrategy: "steady",
 		defaultStrategies: [{ strategy: "steady", customStrategyId: null }],
 		customStrategies: [],
 		defaultCustomStrategyId: null,
 	});
 	const [supervisorWindowOpen, setSupervisorWindowOpen] = useState(false);
-	/** Engineering supervision, by engine id; the server pushes the whole map on connect. */
-	const [engineSupervisions, setEngineSupervisions] = useState<Record<string, SentinelEngineSupervisionView>>({});
 	/** Episodes since this console opened the conversation; the view carries the state, not the history. */
 	const [supervisorEpisodes, setSupervisorEpisodes] = useState<SentinelSupervisorEpisode[]>([]);
 	const [supervisorLogs, setSupervisorLogs] = useState<SentinelSupervisorLog[]>([]);
@@ -725,7 +793,10 @@ export function App() {
 		setFileBusy(true);
 		setFilePreview(null);
 		previewPathRef.current = null;
-		connectionRef.current?.send({ type: "list_files", path });
+		connectionRef.current?.send({
+			type: "list_files",
+			path: containerFileApiPath(path, containerRootOf(snapshotRef.current?.project)),
+		});
 	}, []);
 
 	useEffect(() => {
@@ -742,7 +813,10 @@ export function App() {
 			) {
 				return;
 			}
-			const name = path === "/work" ? "work" : (path.split("/").filter(Boolean).pop() ?? "work");
+			const project = snapshotRef.current?.project;
+			const displayRoot =
+				project?.executorKind === "local" ? (project.cwd ?? "/work") : (project?.containerRoot ?? "/work");
+			const name = path === "/work" || path === displayRoot ? "work" : fileName(path) || "work";
 			const next: FolderArchiveState = {
 				id: "",
 				path,
@@ -754,7 +828,10 @@ export function App() {
 			// start a second job before React has rendered the first state change.
 			folderArchiveRef.current = next;
 			setFolderArchive(next);
-			connectionRef.current?.send({ type: "download_folder", path });
+			connectionRef.current?.send({
+				type: "download_folder",
+				path: containerFileApiPath(path, containerRootOf(project)),
+			});
 		},
 		[],
 	);
@@ -981,6 +1058,29 @@ export function App() {
 				case "gatekeeper_config":
 					setGatekeeperConfig(message.config);
 					break;
+				case "command_rules":
+					setCommandRules(message.rules);
+					break;
+				case "command_rules_test_result": {
+					const resolve = commandRulesTestResolverRef.current;
+					commandRulesTestResolverRef.current = null;
+					resolve?.(message.result);
+					break;
+				}
+				case "playbooks":
+					setPlaybooks({ playbooks: message.playbooks, signals: message.signals });
+					{
+						const resolve = playbookActionResolverRef.current;
+						playbookActionResolverRef.current = null;
+						resolve?.({ ok: true });
+					}
+					break;
+				case "playbooks_test_result": {
+					const resolve = playbooksTestResolverRef.current;
+					playbooksTestResolverRef.current = null;
+					resolve?.(message.result);
+					break;
+				}
 				case "judge_test_result":
 					if (judgeTestResolverRef.current) {
 						const resolve = judgeTestResolverRef.current;
@@ -1072,7 +1172,11 @@ export function App() {
 						return prev;
 					});
 					if (message.advice.status === "pending" && message.advice.sessionId === snapshotRef.current?.activeSessionId) {
-						pushError(t("监督有一条待确认的建议，请打开监督悬浮窗查看"));
+						pushError(
+							message.advice.playbooks?.length
+								? t("监督命中了一张打法卡，请打开监督悬浮窗查看")
+								: t("监督有一条待确认的建议，请打开监督悬浮窗查看"),
+						);
 					}
 					break;
 				case "supervisor_config":
@@ -1101,17 +1205,6 @@ export function App() {
 						supervisorTestResolverRef.current = null;
 						resolve({ result: message.result, ...(message.raw ? { raw: message.raw } : {}) });
 					}
-					break;
-				case "engine_supervision":
-					setEngineSupervisions((prev) => {
-						const next = { ...prev };
-						if (message.view) next[message.engineId] = message.view;
-						else delete next[message.engineId];
-						return next;
-					});
-					break;
-				case "engine_supervision_list":
-					setEngineSupervisions(Object.fromEntries(message.views.map((view) => [view.engineId, view])));
 					break;
 				case "environment": {
 					setEnvReport(message.report);
@@ -1175,6 +1268,15 @@ export function App() {
 					}
 					return;
 				}
+				case "executor_proxy_saved": {
+					if (message.error) {
+						executorAction.failed(message.error);
+						pushError(t("执行器代理保存失败：{error}", { error: message.error }));
+						return;
+					}
+					executorAction.succeeded();
+					return;
+				}
 				case "image_build_log":
 					setBuildLog((prev) => [...prev.slice(-499), message.line]);
 					return;
@@ -1211,11 +1313,46 @@ export function App() {
 						[message.engineId]: [...(prev[message.engineId] ?? []).slice(-499), message.event],
 					}));
 					break;
-				case "engine_task_event":
-					setEngineTaskEvents((prev) => ({
+				case "engine_board":
+					setEngineBoards((prev) => ({ ...prev, [message.board.engineId]: message.board }));
+					break;
+				case "engine_post":
+					setEngineBoards((prev) => {
+						const current = prev[message.engineId];
+						if (!current) {
+							return {
+								...prev,
+								[message.engineId]: {
+									engineId: message.engineId,
+									posts: [message.post],
+									deliveries: [],
+									locks: [],
+									vulns: [],
+									assets: [],
+								},
+							};
+						}
+						if (current.posts.some((post) => post.id === message.post.id)) return prev;
+						return {
+							...prev,
+							[message.engineId]: {
+								...current,
+								posts: [...current.posts, message.post].sort((left, right) => left.seq - right.seq),
+							},
+						};
+					});
+					break;
+				case "engine_member_event":
+					setEngineMemberEvents((prev) => ({
 						...prev,
-						[message.taskId]: [...(prev[message.taskId] ?? []).slice(-999), message.event],
+						[message.memberId]: [...(prev[message.memberId] ?? []).slice(-999), message.event],
 					}));
+					break;
+				case "engine_member_events":
+					setEngineMemberEvents((prev) => ({ ...prev, [message.memberId]: message.events }));
+					break;
+				case "engine_local_board":
+					setEngineLocalBoards((prev) => ({ ...prev, [message.memberId]: message.boards }));
 					break;
 				case "engine_task_events":
 					setEngineTaskEvents((prev) => ({ ...prev, [message.taskId]: message.events }));
@@ -1303,12 +1440,25 @@ export function App() {
 					// has to release the form that is waiting for one.
 					projectAction.succeeded();
 					break;
-				case "files":
-					filePathRef.current = message.path;
-					setFilePath(message.path);
-					setFileEntries(message.entries);
+				case "executors":
+					setExecutors(Array.isArray(message.executors) ? message.executors : []);
+					// Executor lifecycle actions report success through the broadcast.
+					executorAction.succeeded();
+					break;
+				case "files": {
+					const root = containerRootOf(snapshotRef.current?.project);
+					const path = containerFileUiPath(message.path, root);
+					filePathRef.current = path;
+					setFilePath(path);
+					setFileEntries(
+						message.entries.map((entry) => ({
+							...entry,
+							path: containerFileUiPath(entry.path, root),
+						})),
+					);
 					setFileBusy(false);
 					break;
+				}
 				case "file_preview":
 					// A preview requested by the hub's evidence list must not overwrite
 					// the file panel's own preview pane.
@@ -1317,12 +1467,23 @@ export function App() {
 						setVulnPreview(message.preview);
 						break;
 					}
-					previewPathRef.current = message.preview.path;
-					setFilePreview(message.preview);
+					{
+						const root = containerRootOf(snapshotRef.current?.project);
+						const preview = {
+							...message.preview,
+							path: containerFileUiPath(message.preview.path, root),
+						};
+						previewPathRef.current = preview.path;
+						setFilePreview(preview);
+					}
 					setFileBusy(false);
 					break;
 				case "file_download":
-					saveDownload(message.path, message.data, message.mimeType);
+					saveDownload(
+						containerFileUiPath(message.path, containerRootOf(snapshotRef.current?.project)),
+						message.data,
+						message.mimeType,
+					);
 					setFileBusy(false);
 					break;
 				case "file_result":
@@ -1336,17 +1497,26 @@ export function App() {
 					} else if (message.action === "保存" || message.action === "上传") {
 						// Re-read so the pane shows what was actually written.
 						if (previewPathRef.current) {
-							connectionRef.current?.send({ type: "read_file", path: previewPathRef.current });
+							connectionRef.current?.send({
+								type: "read_file",
+								path: containerFileApiPath(
+									previewPathRef.current,
+									containerRootOf(snapshotRef.current?.project),
+								),
+							});
 						}
 					}
 					// Any mutation changes the listing; re-read it and refresh the snapshot.
-					connectionRef.current?.send({ type: "list_files", path: filePathRef.current });
+					connectionRef.current?.send({
+						type: "list_files",
+						path: containerFileApiPath(filePathRef.current, containerRootOf(snapshotRef.current?.project)),
+					});
 					connectionRef.current?.send({ type: "get_state" });
 					break;
 				case "folder_archive_started":
 					setFolderArchive({
 						id: message.id,
-						path: message.path,
+						path: containerFileUiPath(message.path, containerRootOf(snapshotRef.current?.project)),
 						filename: message.filename,
 						bytes: 0,
 						status: "running",
@@ -1400,6 +1570,23 @@ export function App() {
 					break;
 				case "terminal_exit":
 					publishTerminal({ kind: "exit", projectId: message.projectId, code: message.code });
+					break;
+				case "vuln_poc_started":
+					vulnPocRuns.started(message);
+					break;
+				case "vuln_poc_output":
+					vulnPocRuns.output(message.runId, message.data);
+					break;
+				case "vuln_poc_exit":
+					vulnPocRuns.exited(message.runId, {
+						code: message.code,
+						durationMs: message.durationMs,
+						stopped: message.stopped,
+					});
+					break;
+				case "vuln_poc_failed":
+					// Only the console that asked is told; its overlay shows why and offers a retry.
+					setVulnPocFailure({ id: message.id, error: message.error });
 					break;
 				case "subagent_run":
 					setSubagentTranscripts((prev) => ({ ...prev, [message.run.id]: message.run.events ?? [] }));
@@ -1722,6 +1909,11 @@ export function App() {
 				case "error":
 					doctrineSaveResolverRef.current?.(message.message);
 					doctrineSaveResolverRef.current = null;
+					{
+						const resolve = playbookActionResolverRef.current;
+						playbookActionResolverRef.current = null;
+						resolve?.({ ok: false, error: message.message });
+					}
 					pendingInstallRef.current = null;
 					// A protocol error naming a message this server does not know means
 					// the page is newer than the process serving it: the browser keeps the
@@ -1732,10 +1924,11 @@ export function App() {
 							: message.message,
 					);
 					projectAction.failed(message.message);
+					executorAction.failed(message.message);
 					break;
 			}
 		},
-		[pushError, updateCodeCommit, vulnDetailRequest, assetRequest, pocRequest, codeMonitorRequest, apiModelRequest, supervisorRequest],
+		[pushError, updateCodeCommit, vulnDetailRequest, vulnPocRuns, assetRequest, pocRequest, codeMonitorRequest, apiModelRequest, supervisorRequest],
 	);
 
 	const handleSessionEvent = useCallback((event: SessionEventView) => {
@@ -1904,13 +2097,6 @@ export function App() {
 	}, []);
 
 	const authReady = authState === "ready";
-	useEffect(() => {
-		setConnectionWarning(false);
-		if (!authReady || connected) return;
-		// Keep real connection state immediate; only the banner has a grace period.
-		const timer = window.setTimeout(() => setConnectionWarning(true), 2000);
-		return () => window.clearTimeout(timer);
-	}, [authReady, connected]);
 
 	const logout = useCallback(async () => {
 		await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -1943,7 +2129,7 @@ export function App() {
 					"get_environment",
 					"get_stats",
 					"list_projects",
-					"list_code_monitors",
+					"list_executors",
 					"get_state",
 					"get_gatekeeper_config",
 					"get_model_library",
@@ -2031,51 +2217,75 @@ export function App() {
 
 	/** Create a project and resolve with the server's error message, if any. */
 	const addProject = useCallback(
-		(name: string, proxyId?: string | null, proxyNode?: string): Promise<string | null> =>
-			projectAction.run(() => send({ type: "add_project", name, proxyId, proxyNode })),
+		(name: string, proxyId?: string | null, proxyNode?: string, executorId?: string): Promise<string | null> =>
+			projectAction.run(() => send({ type: "add_project", name, proxyId, proxyNode, executorId })),
 		[projectAction, send],
 	);
 
-	const recreateProject = useCallback(
-		(id: string): Promise<string | null> => projectAction.run(() => send({ type: "recreate_project", id })),
+	const setProjectExecutor = useCallback(
+		(projectId: string, executorId: string): Promise<string | null> =>
+			projectAction.run(() => send({ type: "set_project_executor", projectId, executorId })),
 		[projectAction, send],
+	);
+
+	/** Executor lifecycle actions answer through the executors broadcast. */
+	const addExecutor = useCallback(
+		(name: string, proxyId?: string | null, proxyNode?: string): Promise<string | null> =>
+			executorAction.run(() => send({ type: "add_executor", name, proxyId, proxyNode }), 180000),
+		[executorAction, send],
+	);
+
+	const renameExecutor = useCallback(
+		(id: string, name: string): Promise<string | null> =>
+			executorAction.run(() => send({ type: "rename_executor", id, name })),
+		[executorAction, send],
+	);
+
+	const removeExecutor = useCallback(
+		(id: string, confirmName: string): Promise<string | null> =>
+			executorAction.run(() => send({ type: "remove_executor", id, confirmName }), 120000),
+		[executorAction, send],
+	);
+
+	const stopExecutor = useCallback(
+		(id: string): Promise<string | null> => executorAction.run(() => send({ type: "stop_executor", id })),
+		[executorAction, send],
+	);
+
+	const startExecutor = useCallback(
+		(id: string): Promise<string | null> => executorAction.run(() => send({ type: "start_executor", id }), 180000),
+		[executorAction, send],
+	);
+
+	const recreateExecutor = useCallback(
+		(id: string): Promise<string | null> =>
+			executorAction.run(() => send({ type: "recreate_executor", id }), 240000),
+		[executorAction, send],
+	);
+
+	/** Save an executor's proxy; a different node on the same profile switches it live. */
+	const saveExecutorProxy = useCallback(
+		(id: string, proxyId: string | null | undefined, proxyNode?: string): Promise<string | null> => {
+			const executor = executors.find((entry) => entry.id === id);
+			const sameProfile = executor !== undefined && executor.proxyId === proxyId;
+			if (sameProfile && typeof proxyId === "string" && proxyNode !== undefined) {
+				return executorAction.run(
+					() => send({ type: "switch_executor_node", executorId: id, nodeTag: proxyNode }),
+					180000,
+				);
+			}
+			return executorAction.run(
+				() => send({ type: "set_executor_proxy", executorId: id, proxyId, proxyNode }),
+				180000,
+			);
+		},
+		[executorAction, executors, send],
 	);
 
 	const removeProject = useCallback(
 		(id: string, confirmName: string, scope: "container" | "data"): Promise<string | null> =>
 			projectAction.run(() => send({ type: "remove_project", id, confirmName, scope })),
 		[projectAction, send],
-	);
-
-	const stopProject = useCallback(
-		(id: string): Promise<string | null> => projectAction.run(() => send({ type: "stop_project", id })),
-		[projectAction, send],
-	);
-
-	const startProject = useCallback(
-		(id: string): Promise<string | null> => projectAction.run(() => send({ type: "start_project", id })),
-		[projectAction, send],
-	);
-
-	/**
-	 * Store a project's proxy choice, switching the running sidecar when only the
-	 * node changed.
-	 *
-	 * A different profile means a different configuration and therefore a new
-	 * sidecar, which the project only gets on a rebuild; the same profile with a
-	 * different node is a `PUT` to the sidecar's control port, so it takes effect
-	 * without touching the container.
-	 */
-	const saveProjectProxy = useCallback(
-		(id: string, proxyId: string | null | undefined, proxyNode?: string): Promise<string | null> => {
-			const project = projects.find((entry) => entry.id === id);
-			const sameProfile = project !== undefined && project.proxyId === proxyId;
-			if (sameProfile && typeof proxyId === "string" && proxyNode !== undefined) {
-				return projectAction.run(() => send({ type: "switch_project_node", projectId: id, nodeTag: proxyNode }));
-			}
-			return projectAction.run(() => send({ type: "set_project_proxy", projectId: id, proxyId, proxyNode }));
-		},
-		[projectAction, projects, send],
 	);
 
 	/** The proxy page's own actions all answer with the whole config. */
@@ -2143,16 +2353,16 @@ export function App() {
 		if (el && transcriptFollowRef.current) el.scrollTop = el.scrollHeight;
 	});
 
-	// A different project means a different container: drop anything cached from
-	// the previous one and re-read the work directory when the files page is up.
+	// A different project means a different directory: container projects start
+	// at /work, a local project at its host working directory.
 	useEffect(() => {
-		setFilePath("/work");
-		filePathRef.current = "/work";
+		setFilePath(fileRoot);
+		filePathRef.current = fileRoot;
 		setFileEntries([]);
 		setFilePreview(null);
 		setSubagentTranscripts({});
-		if (filesOpen) loadFiles("/work");
-	}, [snapshot?.project?.id, filesOpen, loadFiles]);
+		if (filesOpen) loadFiles(fileRoot);
+	}, [snapshot?.project?.id, fileRoot, filesOpen, loadFiles]);
 
 	// Opening the file browser always re-lists the directory it is showing.
 	useEffect(() => {
@@ -2232,6 +2442,7 @@ export function App() {
 
 	const openPage = useCallback(
 		(next: SentinelPageId) => {
+			if (fileLocal && LOCAL_DISABLED_PAGES.has(next)) return;
 			setEngineEntryId(null);
 			setPage(next);
 			if (next.startsWith("plugin:")) {
@@ -2244,7 +2455,7 @@ export function App() {
 				connectionRef.current?.send({ type: "supervisor_audit", page: 1 });
 			}
 		},
-		[openPluginPage, supervisorRequest],
+		[fileLocal, openPluginPage, supervisorRequest],
 	);
 
 	const showSupervisorWindow = useCallback(() => {
@@ -2317,6 +2528,21 @@ export function App() {
 		};
 	}, [pluginUi, pluginPage, snapshot?.project?.name]);
 
+	/** Send one change to the playbook cards; it settles with the cards, or with the refusal that came as an error. */
+	const runPlaybookAction = (
+		message: Extract<SentinelClientMessage, { type: "save_playbook" | "delete_playbook" }>,
+	): Promise<PlaybookActionOutcome> =>
+		new Promise((resolve) => {
+			playbookActionResolverRef.current = resolve;
+			connectionRef.current?.send(message);
+			// Guards a lost reply: the card's dialog must not stay on its spinner.
+			window.setTimeout(() => {
+				if (playbookActionResolverRef.current !== resolve) return;
+				playbookActionResolverRef.current = null;
+				resolve(null);
+			}, 10000);
+		});
+
 	/** Re-read whatever the active page (or overlay) is showing. */
 	const refreshPage = useCallback(() => {
 		if (filesOpen) loadFiles(filePathRef.current);
@@ -2340,7 +2566,11 @@ export function App() {
 				break;
 			case "projects":
 				send({ type: "list_projects" });
+				send({ type: "list_executors" });
 				send({ type: "list_sessions" });
+				break;
+			case "executors":
+				send({ type: "list_executors" });
 				break;
 			case "proxies":
 				// The page's own view, not the environment report: opening it must not
@@ -2403,6 +2633,15 @@ export function App() {
 				send({ type: "get_permissions" });
 				// The plugin rows are owned by the plugin center, so they come from its view.
 				loadPlugins();
+				break;
+			case "settings.rules":
+				// The opening read is the effect above; this is the refresh button,
+				// for rules another window changed while the page stayed open.
+				send({ type: "get_command_rules" });
+				break;
+			case "playbooks":
+				// Same as the rules: the opening read is the effect below, this is the refresh button.
+				send({ type: "get_playbooks" });
 				break;
 			case "settings.mcp":
 				// Also pushed on connect; this refreshes after another window changed it.
@@ -2499,10 +2738,10 @@ export function App() {
 	 * populated database.
 	 */
 	useEffect(() => {
-		if (page !== "codeintel" || !connected) return;
+		if (page !== "codeintel" || !connected || snapshot?.project?.executorKind === "local") return;
 		send({ type: "list_code_monitors" });
 		send({ type: "get_code_monitor_import" });
-	}, [page, connected, snapshot?.project?.id, send]);
+	}, [page, connected, snapshot?.project?.id, snapshot?.project?.executorKind, send]);
 
 	/** The plugin center is host state with no push, so opening it reads the page. */
 	useEffect(() => {
@@ -2514,6 +2753,18 @@ export function App() {
 	useEffect(() => {
 		if (page !== "settings.pocs" || !connected) return;
 		send({ type: "list_poc_sources" });
+	}, [page, connected, send]);
+
+	/**
+	 * The rules are not pushed on connect either, so opening the page is what
+	 * reads them. Without this the page has nothing to show and stays on its
+	 * loading line until the operator presses refresh. The playbook cards are
+	 * read the same way.
+	 */
+	useEffect(() => {
+		if (!connected) return;
+		if (page === "settings.rules") send({ type: "get_command_rules" });
+		else if (page === "playbooks") send({ type: "get_playbooks" });
 	}, [page, connected, send]);
 
 	// Pinned plugin pages live in the sidebar, so the plugin list has to load on
@@ -2554,11 +2805,52 @@ export function App() {
 		// does the confirmation that would start one.
 		setVulnRetestPending(null);
 		setVulnRetest(null);
-	}, [snapshot?.project?.id, vulnDetailRequest]);
+		// A POC run belongs to the container it was started in, and so do the
+		// overlay showing it, the confirmation that would start one and what was
+		// kept of the runs made so far.
+		setVulnPocPanel(null);
+		setVulnPocConfirm(null);
+		setVulnPocFailure(null);
+		setVulnPocFocus(false);
+		vulnPocRuns.clear();
+	}, [snapshot?.project?.id, vulnDetailRequest, vulnPocRuns]);
 
+	/**
+	 * Read the list once on connect and on every project change, so the sidebar
+	 * badge is right even if the hub page is never opened. It asks with the query
+	 * the page last used: a reconnect must not replace a filtered or paged view
+	 * with the unfiltered first page while the filter chips still stand.
+	 */
 	useEffect(() => {
-		if (connected) send({ type: "list_vulns" });
+		if (!connected) return;
+		// The hub reads its own page on open; this read is for the pages that do not.
+		if (pageRef.current === "vulns") return;
+		send({
+			type: "list_vulns",
+			filters: vulnFiltersRef.current,
+			page: vulnPageRef.current,
+			pageSize: vulnPageSizeRef.current,
+		});
 	}, [snapshot?.project?.id, connected, send]);
+
+	/**
+	 * The hub reads its page on open, like every other page that shows a list. A
+	 * finding submitted while the operator was on the chat page reaches the
+	 * console as a change notice, which only the open page answers — so without
+	 * this read, opening the hub showed the list from the last connect and the
+	 * operator had to touch a filter to see what was submitted since.
+	 */
+	useEffect(() => {
+		if (page !== "vulns" || !connected) return;
+		send({
+			type: "list_vulns",
+			filters: vulnFiltersRef.current,
+			page: vulnPageRef.current,
+			pageSize: vulnPageSizeRef.current,
+		});
+		// The project too: its switch empties the list above, and this page has to
+		// read the new project's findings rather than show nothing.
+	}, [page, connected, snapshot?.project?.id, send]);
 
 	useEffect(() => {
 		if (page !== "vulns") vulnDetailRequest.close();
@@ -2830,11 +3122,16 @@ export function App() {
 		send({ type: "sync_official_pocs" });
 	}, [send]);
 
-	/** Open immediately; a slow or disconnected request stays visible and retryable. */
+	/**
+	 * Open immediately; a slow or disconnected request stays visible and retryable.
+	 * `focusPoc` lands the drawer on its POC section, for the return from the
+	 * terminal overlay where the record's POC had been run.
+	 */
 	const openVuln = useCallback(
-		(id: string) => {
+		(id: string, focusPoc = false) => {
 			const projectId = snapshotRef.current?.project?.id;
 			if (!projectId) return;
+			setVulnPocFocus(focusPoc);
 			setVulnPreview(null);
 			vulnPreviewPathRef.current = null;
 			vulnDetailRequest.open(projectId, id, (request) => {
@@ -2846,6 +3143,53 @@ export function App() {
 		},
 		[vulnDetailRequest],
 	);
+
+	/** Close the detail the way its own close button does. The terminal overlay gives it no room. */
+	const closeVulnDetail = useCallback(() => {
+		vulnDetailRequest.close();
+		setVulnPreview(null);
+		vulnPreviewPathRef.current = null;
+		setVulnPocFocus(false);
+	}, [vulnDetailRequest]);
+
+	/** The confirmation said run: the detail gives way to the terminal overlay, which measures itself and asks for the run. */
+	const startVulnPocRun = useCallback(
+		(vuln: SentinelVulnerability) => {
+			setVulnPocConfirm(null);
+			setVulnPocFailure(null);
+			setVulnPocPanel((current) => ({ vuln, starts: current?.vuln.id === vuln.id ? current.starts + 1 : 1 }));
+			closeVulnDetail();
+		},
+		[closeVulnDetail],
+	);
+
+	/** 「查看输出」: the terminal overlay shows the run already made, and asks for nothing. */
+	const viewVulnPocOutput = useCallback(
+		(vuln: SentinelVulnerability) => {
+			setVulnPocFailure(null);
+			setVulnPocPanel({ vuln, starts: 0 });
+			closeVulnDetail();
+		},
+		[closeVulnDetail],
+	);
+
+	/** Back from the terminal overlay: the record's detail reopens on its POC section, while it is still this project's. */
+	const closeVulnPocPanel = useCallback(() => {
+		const current = vulnPocPanel;
+		setVulnPocPanel(null);
+		setVulnPocFailure(null);
+		if (current && snapshotRef.current?.project?.id === current.vuln.projectId) openVuln(current.vuln.id, true);
+	}, [vulnPocPanel, openVuln]);
+
+	/** 「流量审计」 in the terminal overlay: the page takes the overlay's place, opened on the record's target. The run itself keeps going. */
+	const showVulnPocTraffic = useCallback(() => {
+		const current = vulnPocPanel;
+		if (!current) return;
+		setVulnPocPanel(null);
+		setVulnPocFailure(null);
+		setTrafficSearch(pocRunTrafficQuery(current.vuln.target));
+		openPage("traffic");
+	}, [openPage, vulnPocPanel]);
 
 	/**
 	 * Jump from a finding to the conversation that reported it. Findings carry
@@ -2885,6 +3229,24 @@ export function App() {
 			openAsset(id);
 		},
 		[openAsset, vulnDetailRequest],
+	);
+
+	/** Cross-navigation: a canvas finding card opens the hub detail. */
+	const openVulnFromEngine = useCallback(
+		(id: string) => {
+			setPage("vulns");
+			openVuln(id);
+		},
+		[openVuln],
+	);
+
+	/** Cross-navigation: a canvas asset card opens the inventory detail. */
+	const openAssetFromEngine = useCallback(
+		(id: string) => {
+			setPage("assets");
+			openAsset(id);
+		},
+		[openAsset],
 	);
 
 	/** Preview an evidence file. It lives in the project's container, not the host. */
@@ -2934,9 +3296,11 @@ export function App() {
 	const goalDisabledReason = needsProject
 		? t("请先创建或选择一个项目")
 		: envReport && !envReport.ok
-			? t("Docker 环境不可用，无法启动目标")
+			? envReportLocal
+				? t("本机环境不可用，无法启动目标")
+				: t("Docker 环境不可用，无法启动目标")
 			: mode === "review"
-				? t("持续目标只在自动执行或 AI 审批模式下可用：请先切换模式")
+				? t("审批模式下不能启动持续目标：命令要等人放行，请先切换模式")
 				: streaming
 					? t("Agent 正在运行，等本轮结束或中止后再启动")
 					: snapshot?.compacting
@@ -2953,20 +3317,23 @@ export function App() {
 	) as AgentMessageView[];
 
 	/**
-	 * Commands of the tool calls in the transcript, by tool-call id. A tool result
-	 * message carries the output but not the command, so this is what lets a
-	 * finished card still show what was run.
+	 * Tool calls in the transcript, by tool-call id: the one-line summary and the
+	 * raw arguments. A tool result message carries the output but not the call, so
+	 * this is what lets a finished step still show what was run — in full.
 	 */
-	const toolCommands = useMemo(() => {
+	const toolCalls = useMemo(() => {
 		const commands = new Map<string, string>();
+		const args = new Map<string, Record<string, unknown>>();
 		for (const message of [...visibleMessages, ...pendingMessages]) {
 			if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
 			for (const block of message.content) {
 				const call = block as { type?: string; id?: string; arguments?: Record<string, unknown> };
-				if (call.type === "toolCall" && call.id) commands.set(call.id, commandFromArgs(call.arguments));
+				if (call.type !== "toolCall" || !call.id) continue;
+				commands.set(call.id, commandFromArgs(call.arguments));
+				args.set(call.id, call.arguments ?? {});
 			}
 		}
-		return commands;
+		return { commands, args };
 	}, [visibleMessages, pendingMessages]);
 
 	const forkEntryIds = useMemo(() => {
@@ -3046,7 +3413,6 @@ export function App() {
 					});
 				}}
 				connected={connected}
-				mode={mode}
 				authUser={authUser}
 				modelConfigured={snapshot?.modelConfigured ?? false}
 				pendingApprovals={pendingApprovals.length}
@@ -3054,7 +3420,6 @@ export function App() {
 				pluginPages={pluginPages}
 				projects={projects}
 				activeProject={snapshot?.project ?? null}
-				busy={streaming}
 				sessionPanel={needsProject ? undefined : {
 					sessions,
 					activeSessionId: snapshot?.activeSessionId ?? null,
@@ -3066,10 +3431,6 @@ export function App() {
 					onDelete: (path) => send({ type: "delete_session", path }),
 					onSetStatus: (path, status) => send({ type: "set_session_status", path, status }),
 				}}
-				onSwitchProject={(id) => send({ type: "switch_project", id })}
-				onCreateProject={addProject}
-				proxyConfig={proxyView}
-				onManageProjects={() => openPage("projects")}
 				onRefresh={refreshPage}
 				onLogout={() => {
 					void logout();
@@ -3079,32 +3440,25 @@ export function App() {
 					{/* A page that throws costs that page, not the console: the shell stays
 					    usable and the message says what broke. */}
 					<PageBoundary key={page} onHome={() => openPage("dashboard")}>
-					{connected || !connectionWarning ? null : (
-						<Alert
-							type="warning"
-							showIcon
-							className="console-banner"
-							title={t("与后端连接已断开，正在自动重连")}
-							description={
-								<span>
-									{t("若浏览器提示 ERR_ADDRESS_INVALID，请确认打开的是")}
-									<code> http://127.0.0.1:{t("端口")} </code>
-									{t("（0.0.0.0 不是可访问地址）。")}
-								</span>
-							}
-						/>
-					)}
 					{envReport && !envReport.ok ? (
 						<Alert
 							type="error"
 							showIcon
 							className="console-banner"
-							title={t("Docker 环境不可用，对话已锁定：{reason}。", {
-								reason:
-									envReport.items.find((entry) => entry.blocking && entry.status !== "ok")?.label ??
-									t("环境检查未通过"),
-							})}
-							description={t("构建镜像后才能开始对话。")}
+							title={
+								envReportLocal
+									? t("本机环境不可用，对话已锁定：{reason}。", {
+											reason:
+												envReport.items.find((entry) => entry.blocking && entry.status !== "ok")?.label ??
+												t("环境检查未通过"),
+										})
+									: t("Docker 环境不可用，对话已锁定：{reason}。", {
+											reason:
+												envReport.items.find((entry) => entry.blocking && entry.status !== "ok")?.label ??
+												t("环境检查未通过"),
+										})
+							}
+							description={envReportLocal ? t("修复本机环境后才能开始对话。") : t("构建镜像后才能开始对话。")}
 							action={
 								<Button size="small" type="link" onClick={() => setPage("settings.environment")}>
 									{t("设置 → 环境")}
@@ -3119,9 +3473,15 @@ export function App() {
 							closable
 							className="console-banner"
 							onClose={() => setDismissedGateFailure(gatekeeper?.lastFailureAt ?? null)}
-							title={t("守门模型不可用，已放行 {count} 次判定（AI 审批模式下命令未经过拦截直接执行）。", {
-								count: gatekeeper?.failures ?? 0,
-							})}
+							title={
+								mode === "rule-ai"
+									? t("守门模型不可用，最近 {count} 次转给它的命令已改为询问操作员。", {
+											count: gatekeeper?.failures ?? 0,
+										})
+									: t("守门模型不可用，已放行 {count} 次判定（AI 审批模式下命令未经过拦截直接执行）。", {
+											count: gatekeeper?.failures ?? 0,
+										})
+							}
 							description={
 								<span>
 									{gatekeeper?.lastError ? `${t("最近错误：{error}", { error: gatekeeper.lastError })} ` : ""}
@@ -3161,6 +3521,7 @@ export function App() {
 						<ProjectGate
 							projects={projects}
 							proxyConfig={proxyView}
+							executors={executors}
 							busy={streaming}
 							onCreate={addProject}
 							onSwitch={(id) => send({ type: "switch_project", id })}
@@ -3169,6 +3530,11 @@ export function App() {
 					) : page === "dashboard" ? (
 						<DashboardPage
 							project={projects.find((project) => project.id === snapshot?.project?.id) ?? snapshot?.project ?? null}
+							projects={projects}
+							proxyConfig={proxyView}
+							busy={streaming}
+							mode={mode}
+							connected={connected}
 							sessions={sessions}
 							runningSessions={runningSessionIds}
 							engines={engines}
@@ -3182,6 +3548,9 @@ export function App() {
 								send({ type: "switch_session", path });
 								openPage("chat");
 							}}
+							onSwitchProject={(id) => send({ type: "switch_project", id })}
+							onCreateProject={addProject}
+							onManageProjects={() => openPage("projects")}
 						/>
 					) : page === "chat" ? (
 						<div className="chat-workspace">
@@ -3307,7 +3676,8 @@ export function App() {
 												{fold?.collapsed ? (
 													<MessageView
 														message={summary}
-														toolCommand={toolCommandOf(summary, toolCommands)}
+														toolCommand={toolCommandOf(summary, toolCalls.commands)}
+														toolArgs={toolArgsOf(summary, toolCalls.args)}
 														onFullscreen={openViewer}
 													/>
 												) : (
@@ -3316,7 +3686,8 @@ export function App() {
 															<MessageView
 																key={`${group.key}-${bodyIndex}`}
 																message={message}
-																toolCommand={toolCommandOf(message, toolCommands)}
+																toolCommand={toolCommandOf(message, toolCalls.commands)}
+																toolArgs={toolArgsOf(message, toolCalls.args)}
 																onFullscreen={openViewer}
 																// 方案 B：已完成的步骤一律单行手风琴（含流式运行
 																// 组里刚结束的调用）；正在执行中的那一个调用仍是
@@ -3426,16 +3797,24 @@ export function App() {
 									sessionId={snapshot?.activeSessionId ?? null}
 									blockedReason={
 										envReport && !envReport.ok
-											? t("Docker 环境不可用：{reason}。请到「设置 → 环境」修复。", {
-													reason:
-														envReport.items.find((entry) => entry.blocking && entry.status !== "ok")
-															?.label ?? t("环境检查未通过"),
-												})
+											? envReportLocal
+												? t("本机环境不可用：{reason}。请到「设置 → 环境」修复。", {
+														reason:
+															envReport.items.find((entry) => entry.blocking && entry.status !== "ok")
+																?.label ?? t("环境检查未通过"),
+													})
+												: t("Docker 环境不可用：{reason}。请到「设置 → 环境」修复。", {
+														reason:
+															envReport.items.find((entry) => entry.blocking && entry.status !== "ok")
+																?.label ?? t("环境检查未通过"),
+													})
 											: envReport
 												? snapshot?.compacting
 													? t("正在压缩上下文，压缩完成后可继续发送；也可在工具栏点「中止压缩」放弃这次压缩")
 													: null
-												: t("正在检查 Docker 环境…")
+												: envReportLocal
+													? t("正在检查本机环境…")
+													: t("正在检查 Docker 环境…")
 									}
 									notifyRun={notifyRun ?? notifyAvailable}
 									onToggleNotifyRun={() => setNotifyRun(!(notifyRun ?? notifyAvailable))}
@@ -3520,12 +3899,23 @@ export function App() {
 							activeProject={snapshot?.project ?? null}
 							busy={streaming}
 							proxyConfig={proxyView}
+							executors={executors}
 							onCreate={addProject}
-							onRecreate={recreateProject}
-							onRemove={removeProject}
-							onStop={stopProject}
-							onStart={startProject}
-							onSaveProxy={saveProjectProxy}
+							onRemove={(id, confirmName) => removeProject(id, confirmName, "data")}
+							onSetExecutor={setProjectExecutor}
+						/>
+					) : page === "executors" ? (
+						<ExecutorsPage
+							executors={executors}
+							proxyConfig={proxyView}
+							connected={connected}
+							onCreate={addExecutor}
+							onRename={renameExecutor}
+							onRemove={removeExecutor}
+							onStop={stopExecutor}
+							onStart={startExecutor}
+							onRecreate={recreateExecutor}
+							onSaveProxy={saveExecutorProxy}
 						/>
 					) : page === "proxies" ? (
 						<ProxyPage
@@ -3631,7 +4021,12 @@ export function App() {
 							<NetworkSecurityPanel key={activeProject?.id ?? "no-project"} project={activeProject} />
 						</Page>
 					) : page === "traffic" ? (
-						<TrafficPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} />
+						<TrafficPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} search={trafficSearch ?? ""}
+							onSendToWebFuzz={(request) => {
+								if (!snapshot?.project) return;
+								setWebFuzzImport({ projectId: snapshot.project.id, request });
+								openPage("webfuzz");
+							}} />
 					) : page === "container-security" ? (
 						<ContainerSecurityPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null} onOpenModels={() => openPage("settings.model")} />
 					) : page === "mitm" ? (
@@ -3642,7 +4037,8 @@ export function App() {
 						}} />
 					) : page === "webfuzz" ? (
 						<WebFuzzPage key={snapshot?.project?.id ?? "none"} project={snapshot?.project ?? null}
-							initialFlowId={webFuzzImport?.projectId === snapshot?.project?.id ? webFuzzImport?.flowId : undefined}
+							initialFlowId={webFuzzImport && webFuzzImport.projectId === snapshot?.project?.id && "flowId" in webFuzzImport ? webFuzzImport.flowId : undefined}
+							initialRequest={webFuzzImport && webFuzzImport.projectId === snapshot?.project?.id && "request" in webFuzzImport ? webFuzzImport.request : undefined}
 							onImportConsumed={() => setWebFuzzImport(null)} />
 					) : page === "threatintel" ? (
 						<ThreatIntelPage project={snapshot?.project ?? null} refreshRevision={threatRefresh} onManageDoctrines={() => { send({ type: "list_doctrines" }); setEngineEntryId(null); openPage("engine"); }} onOpenEngine={(id) => { send({ type: "list_engines" }); openPage("engine"); setEngineEntryId(id); }} />
@@ -3820,27 +4216,27 @@ export function App() {
 							onSend={(message) => send(message as SentinelClientMessage)}
 							onError={pushError}
 							commanderEvents={commanderEvents}
+							boards={engineBoards}
+							memberEvents={engineMemberEvents}
+							localBoards={engineLocalBoards}
 							taskEvents={engineTaskEvents}
+							onOpenBoard={(engineId) => send({ type: "engine_board", id: engineId })}
+							onOpenMemberEvents={(memberId) => send({ type: "engine_member_events", memberId })}
+							onOpenLocalBoard={(memberId) => send({ type: "engine_local_board", memberId })}
+							onOpenMemberSession={(memberId) => {
+								send({ type: "engine_open_member_session", memberId });
+								openPage("chat");
+							}}
 							onOpenTaskEvents={(taskId) => send({ type: "engine_task_events", taskId })}
 							onOpenTaskSession={(taskId) => {
 								send({ type: "engine_open_task_session", taskId });
 								openPage("chat");
 							}}
 							onOpenCommanderEvents={(engineId) => send({ type: "engine_commander_events", id: engineId })}
+							onOpenVuln={openVulnFromEngine}
+							onOpenAsset={openAssetFromEngine}
 							hasProject={snapshot?.project !== null && snapshot?.project !== undefined}
 							judgeAvailable={modelLibrary?.resolved.judge != null}
-						supervisionViews={engineSupervisions}
-						supervisorAvailable={supervisorConfig.enabled}
-						supervisorDefaultStrategies={
-							supervisorConfig.defaultStrategies?.length
-								? supervisorConfig.defaultStrategies
-								: [
-										{
-											strategy: supervisorConfig.defaultStrategy,
-											customStrategyId: supervisorConfig.defaultCustomStrategyId,
-										},
-									]
-						}
 						/>
 	) : page === "supervisor" ? (
 					<SupervisorAuditPage
@@ -4069,9 +4465,50 @@ export function App() {
 								</div>
 							)}
 						</SettingsPage>
-					) : page === "settings.environment" ? (
-						<SettingsPage page={page}>
-							<EnvironmentPanel
+		) : page === "settings.rules" ? (
+			<SettingsPage page={page}>
+				<CommandRulesPanel
+					rules={commandRules}
+					onSave={(rules) => send({ type: "save_command_rules", rules })}
+					onTest={async (command) => {
+						// Evaluating a command is local and quick; this only guards a lost reply.
+						return await new Promise<SentinelCommandRuleTestResult | null>((resolve) => {
+							commandRulesTestResolverRef.current = resolve;
+							connectionRef.current?.send({ type: "test_command_rules", command });
+							window.setTimeout(() => {
+								if (commandRulesTestResolverRef.current === resolve) {
+									commandRulesTestResolverRef.current = null;
+									resolve(null);
+								}
+				}, 10000);
+			});
+				}}
+			/>
+		</SettingsPage>
+						) : page === "playbooks" ? (
+							<SettingsPage page={page}>
+								<PlaybooksPanel
+									data={playbooks}
+									onSave={(playbook) => runPlaybookAction({ type: "save_playbook", playbook })}
+									onDelete={(id) => runPlaybookAction({ type: "delete_playbook", id })}
+									onTest={async (text) => {
+										// Matching a text is local and quick; this only guards a lost reply.
+										return await new Promise<SentinelPlaybookTestResult | null>((resolve) => {
+											playbooksTestResolverRef.current = resolve;
+											connectionRef.current?.send({ type: "test_playbooks", text });
+											window.setTimeout(() => {
+												if (playbooksTestResolverRef.current === resolve) {
+													playbooksTestResolverRef.current = null;
+													resolve(null);
+												}
+											}, 10000);
+										});
+									}}
+								/>
+							</SettingsPage>
+		) : page === "settings.environment" ? (
+			<SettingsPage page={page}>
+				<EnvironmentPanel
 								report={envReport}
 								building={imageBuilding}
 								buildLog={buildLog}
@@ -4107,6 +4544,14 @@ export function App() {
 									send(image === proxyView.image ? { type: "pull_singbox_image" } : { type: "set_proxy_image", image });
 								}}
 							/>
+						</SettingsPage>
+					) : page === "settings.network-tools" ? (
+						<SettingsPage page={page}>
+							<NetworkToolsPanel key={activeProject?.id ?? "no-project"} project={activeProject} />
+						</SettingsPage>
+					) : page === "settings.hosts" ? (
+						<SettingsPage page={page}>
+							<ContainerHostsPanel key={activeProject?.id ?? "no-project"} project={activeProject} />
 						</SettingsPage>
 					) : page === "settings.pocs" ? (
 						<SettingsPage page={page} status={t("{count} 个源", { count: pocSources.length })}>
@@ -4183,10 +4628,10 @@ export function App() {
 										send({ type: "set_websearch_query_limit", limit });
 										window.setTimeout(() => setWebSearchBusy(false), 40000);
 									}}
-									onTest={async (id?: string, key?: string) => {
+									onTest={async (id?: string, key?: string, provider?: SentinelWebSearchProvider) => {
 										const result = await new Promise<SentinelTestResult | null>((resolve) => {
 											webSearchTestResolverRef.current = resolve;
-											connectionRef.current?.send({ type: "test_websearch_key", id, key });
+											connectionRef.current?.send({ type: "test_websearch_key", id, key, provider });
 											window.setTimeout(() => {
 												if (webSearchTestResolverRef.current === resolve) {
 													webSearchTestResolverRef.current = null;
@@ -4380,7 +4825,17 @@ export function App() {
 			{filesOpen ? (
 				<Overlay
 					title={t("文件")}
-					subtitle={t("{project} · 容器工作目录 /work", { project: snapshot?.project?.name ?? t("未选择项目") })}
+					subtitle={
+						fileLocal
+							? t("{project} · 宿主目录 {path}", {
+									project: snapshot?.project?.name ?? t("未选择项目"),
+									path: fileRoot,
+								})
+							: t("{project} · 容器工作目录 {path}", {
+									project: snapshot?.project?.name ?? t("未选择项目"),
+									path: fileRoot,
+								})
+					}
 					onClose={() => setFilesOpen(false)}
 					actions={
 						<span className="ws-kv">
@@ -4393,34 +4848,40 @@ export function App() {
 				>
 					<FilePanel
 						state={{ path: filePath, entries: fileEntries, preview: filePreview, busy: fileBusy }}
+						local={fileLocal}
+						containerRoot={fileContainerRoot}
 						onOpen={loadFiles}
 						onPreview={(path) => {
 							setFileBusy(true);
-							send({ type: "read_file", path });
+							send({ type: "read_file", path: containerFileApiPath(path, fileContainerRoot) });
 						}}
 						onSave={(path, text) => {
 							setFileBusy(true);
-							send({ type: "write_file", path, text });
+							send({ type: "write_file", path: containerFileApiPath(path, fileContainerRoot), text });
 						}}
 						onUpload={(path, data) => {
 							setFileBusy(true);
-							send({ type: "upload_file", path, data });
+							send({ type: "upload_file", path: containerFileApiPath(path, fileContainerRoot), data });
 						}}
 						onDelete={(path) => {
 							setFileBusy(true);
-							send({ type: "delete_path", path });
+							send({ type: "delete_path", path: containerFileApiPath(path, fileContainerRoot) });
 						}}
 						onRename={(from, to) => {
 							setFileBusy(true);
-							send({ type: "rename_path", from, to });
+							send({
+								type: "rename_path",
+								from: containerFileApiPath(from, fileContainerRoot),
+								to: containerFileApiPath(to, fileContainerRoot),
+							});
 						}}
 						onMkdir={(path) => {
 							setFileBusy(true);
-							send({ type: "make_directory", path });
+							send({ type: "make_directory", path: containerFileApiPath(path, fileContainerRoot) });
 						}}
 						onDownload={(path) => {
 							setFileBusy(true);
-							send({ type: "download_file", path });
+							send({ type: "download_file", path: containerFileApiPath(path, fileContainerRoot) });
 						}}
 						archive={folderArchive}
 						onDownloadFolder={requestFolderArchive}
@@ -4433,10 +4894,32 @@ export function App() {
 					key={snapshot?.project?.id ?? "none"}
 					projectId={snapshot?.project?.id ?? ""}
 					projectName={snapshot?.project?.name ?? t("未选择项目")}
+					local={fileLocal}
 					onOpen={(projectId, cols, rows) => send({ type: "terminal_open", projectId, cols, rows })}
 					onInput={(projectId, data) => send({ type: "terminal_input", projectId, data })}
 					onClose={(projectId) => send({ type: "terminal_close", projectId })}
 					onClosePanel={() => setTerminalOpen(false)}
+				/>
+			) : null}
+			{vulnPocPanel ? (
+				<VulnPocRunPanel
+					key={vulnPocPanel.vuln.id}
+					vuln={vulnPocPanel.vuln}
+					projectName={snapshot?.project?.name ?? ""}
+					container={snapshot?.project?.container ?? null}
+					runs={vulnPocRuns}
+					startToken={vulnPocPanel.starts}
+					failure={vulnPocFailure?.id === vulnPocPanel.vuln.id ? vulnPocFailure.error : null}
+					onStart={(cols, rows) => {
+						// A failure says why the start before it began nothing. This one is not answered yet.
+						setVulnPocFailure(null);
+						send({ type: "run_vuln_poc", id: vulnPocPanel.vuln.id, cols, rows });
+					}}
+					onInput={(runId, data) => send({ type: "vuln_poc_input", runId, data })}
+					onStop={(runId) => send({ type: "stop_vuln_poc", runId })}
+					onRequestRun={() => setVulnPocConfirm(vulnPocPanel.vuln)}
+					onClose={closeVulnPocPanel}
+					onShowTraffic={showVulnPocTraffic}
 				/>
 			) : null}
 			{subagentsOpen ? (
@@ -4470,17 +4953,19 @@ export function App() {
 					provenance={{
 						// Names are resolved live; the record keeps the ids as the source of
 						// truth, and the session snapshot covers a session that is gone.
-						engine: engines.find((engine) => engine.id === vulnDetail?.engineId)?.name,
-						task: engines
-							.flatMap((engine) => engine.tasks)
-							.find((task) => task.id === vulnDetail?.taskId)?.title,
-						session: sessions.find((session) => session.id === vulnDetail?.sessionId)?.name,
+							engine: engines.find((engine) => engine.id === vulnDetail?.engineId)?.name,
+							task: (() => {
+								const member = engines
+									.flatMap((engine) => engine.members)
+									.find((item) => item.id === vulnDetail?.taskId);
+								if (member) return `@${member.name}`;
+								return engines
+									.flatMap((engine) => engine.tasks)
+									.find((task) => task.id === vulnDetail?.taskId)?.title;
+							})(),
+							session: sessions.find((session) => session.id === vulnDetail?.sessionId)?.name,
 					}}
-					onClose={() => {
-						vulnDetailRequest.close();
-						setVulnPreview(null);
-						vulnPreviewPathRef.current = null;
-					}}
+					onClose={closeVulnDetail}
 					onUpdate={(id, patch: SentinelVulnUpdate) => send({ type: "update_vuln", id, patch })}
 					onRetryReview={(id, force) => send({ type: "retry_vuln_review", id, ...(force ? { force: true } : {}) })}
 					onPreview={previewVulnFile}
@@ -4488,6 +4973,17 @@ export function App() {
 					onRestore={(id) => restoreVulns([id])}
 					onRequestPurge={(id) => requestVulnDelete([id], true)}
 					onRequestRetest={(id) => setVulnRetestPending([id])}
+					// A record in the recycle bin is read-only: its POC is not run from there.
+					pocRun={
+						vulnDetail?.poc && !vulnDetail.deletedAt
+							? {
+									last: lastRunOf(vulnPocSnapshot, vulnDetail.id),
+									onRun: () => setVulnPocConfirm(vulnDetail),
+									onViewOutput: () => viewVulnPocOutput(vulnDetail),
+								}
+							: undefined
+					}
+					focusPoc={vulnPocFocus}
 				/>
 			) : null}
 			<VulnRetestConfirm
@@ -4497,6 +4993,13 @@ export function App() {
 					send({ type: "retest_vulns", ids });
 				}}
 				onCancel={() => setVulnRetestPending(null)}
+			/>
+			<VulnPocRunConfirm
+				vuln={vulnPocConfirm}
+				projectName={snapshot?.project?.name ?? ""}
+				container={snapshot?.project?.container ?? null}
+				onRun={startVulnPocRun}
+				onCancel={() => setVulnPocConfirm(null)}
 			/>
 			{branchOpen && page === "chat" ? (
 				<BranchModal

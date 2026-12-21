@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: 全链哨兵 Web 控制台 HTTP 接口
-  version: 2.3.8
+  version: 2.3.10
   summary: "浏览器控制台与后端之间的 HTTP 接口。WebSocket `/ws` 的消息另见 docs/contract/websocket。"
   description: |
     这份文档只覆盖 HTTP。每个请求依次经过三道门，任何一道没过都到不了接口本身：
@@ -49,6 +49,7 @@ tags:
   - name: 项目
   - name: 容器安全
   - name: 模型
+  - name: 工程
   - name: 报告中心
   - name: 资产库
   - name: POC
@@ -59,6 +60,7 @@ tags:
   - name: MITM 与 WebFuzz
   - name: 威胁情报
   - name: 安全检查
+  - name: 网络工具
   - name: 凭据
   - name: 静态资源与插件界面
   - name: 非浏览器调用方
@@ -114,6 +116,10 @@ paths:
       responses:
         "200":
           description: 图标本身。
+          headers:
+            Content-Security-Policy:
+              schema: { type: string }
+              description: "固定值 `default-src 'none'; style-src 'unsafe-inline'; sandbox`。图标是插件提供的文件：放在 `<img>` 里时 SVG 不执行脚本，但当成页面打开时它是控制台源下的文档，所以让它在哪里打开都是不能运行脚本的沙箱。"
           content:
             image/svg+xml: {}
             image/png: {}
@@ -147,6 +153,10 @@ paths:
       responses:
         "200":
           description: 插件主机返回的内容。
+          headers:
+            Content-Security-Policy:
+              schema: { type: string }
+              description: "固定值 `sandbox allow-scripts; default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`。界面是插件提供的第三方脚本，却由控制台自己的源提供：沙箱不能只靠嵌入它的 iframe 的属性，这个地址被当成独立页面打开时同样是沙箱，读不到控制台的 Cookie；它只加载本站的文件，不请求别的主机。"
           content:
             application/octet-stream: {}
         "400":
@@ -581,7 +591,7 @@ paths:
       summary: 健康检查
       responses:
         "200":
-          description: "`ok` 总是 `true`。`sessionId` 是当前选中的对话的 ID，没有时是 `null`。`mode` 是命令执行的审批方式：`review` 由操作员审批，`ai` 由守门模型判定，`auto` 直接执行。"
+          description: "`ok` 总是 `true`。`sessionId` 是当前选中的对话的 ID，没有时是 `null`。`mode` 是命令执行的审批方式：`review` 由操作员审批，`ai` 由守门模型判定，`auto` 直接执行，三种规则模式先过危险命令规则——`rule-block` 拦下命中的命令，`rule-ai` 把命中交给守门模型，`rule-ask` 把命中放进审批队列。"
           content:
             application/json:
               schema:
@@ -590,7 +600,7 @@ paths:
                 properties:
                   ok: { type: boolean }
                   sessionId: { type: [string, "null"] }
-                  mode: { type: string, enum: [review, ai, auto] }
+                  mode: { type: string, enum: [review, ai, auto, rule-block, rule-ai, rule-ask] }
               example: { ok: true, sessionId: null, mode: review }
 
   /api/upload:
@@ -868,7 +878,7 @@ paths:
     get:
       tags: [容器安全]
       summary: 读取当前项目的容器安全监控配置及运行状态
-      description: 按项目手动开启，默认关闭。开启后控制台为该项目启动一个旁路采集容器（共享宿主机 PID 命名空间、无网络、仅 `SYS_PTRACE`、`DAC_READ_SEARCH` 与 `CAP_KILL`，不受 Docker 默认 AppArmor 配置约束），周期采样工作容器的进程与关键文件，并与控制台自己执行过的命令对账。读取时顺带处理尚未对账的新样本。`state` 为 `disabled`（未开启）、`stopped`（工作容器未运行）、`starting`（采集器已启动、尚无样本）、`running`、`error`（启动失败、采集容器未运行、采集器报错，或读不到进程的环境变量，此时 `sensor.unreadable` 大于 0）；`detail` 说明原因。告警按项目保存，最多 500 条。`ai` 是 AI 判定的状态：`configured`（模型库的「容器守护」角色后有没有模型）、`model`（该模型的名称）、`enabled`（本项目是否启用）、`pending`（等待判定的告警数）、`lastError`（上次失败的原因）、`pausedUntil`（失败后暂停到何时）。判定模型就是「容器守护」角色指向的模型，所有项目共用，在「设置 → 模型」里分配，不在这里配置；`inspection` 是最近一次结束的 AI 巡检的结果，没巡检过为 `null`，`inspectionRunning` 为 `true` 表示巡检正在进行。
+      description: 监控按执行器环境手动开启（共享执行器的项目共用同一份配置、进程清单、告警与巡检日志；没有执行器的旧项目按自身项目 ID），默认关闭；响应里的 `projectId` 和告警条目的 `projectId` 始终是请求的项目 ID。开启后控制台为该项目所在环境启动一个旁路采集容器（共享宿主机 PID 命名空间、无网络、仅 `SYS_PTRACE`、`DAC_READ_SEARCH` 与 `CAP_KILL`，不受 Docker 默认 AppArmor 配置约束），周期采样工作容器的进程与关键文件，并与控制台自己执行过的命令对账。读取时顺带处理尚未对账的新样本。`state` 为 `disabled`（未开启）、`stopped`（工作容器未运行）、`starting`（采集器已启动、尚无样本）、`running`、`error`（启动失败、采集容器未运行、采集器报错，或读不到进程的环境变量，此时 `sensor.unreadable` 大于 0）；`detail` 说明原因。告警按环境保存，最多 500 条。`ai` 是 AI 判定的状态：`configured`（模型库的「容器守护」角色后有没有模型）、`model`（该模型的名称）、`enabled`（该环境是否启用）、`pending`（等待判定的告警数）、`lastError`（上次失败的原因）、`pausedUntil`（失败后暂停到何时）。判定模型就是「容器守护」角色指向的模型，所有项目共用，在「设置 → 模型」里分配，不在这里配置；`inspection` 是最近一次结束的 AI 巡检的结果，没巡检过为 `null`，`inspectionRunning` 为 `true` 表示巡检正在进行。
       parameters:
         - $ref: "#/components/parameters/projectId"
       responses:
@@ -885,7 +895,7 @@ paths:
     post:
       tags: [容器安全]
       summary: 保存容器安全监控配置
-      description: 只需带上要改的字段，其余沿用当前配置。`intervalSeconds` 为进程采样间隔（5–86400 秒），`slowIntervalSeconds` 为文件检查间隔（30–604800 秒），`disabledRules` 为本项目关闭的规则，`allowlist` 为操作员确认过的可执行文件、地址和域名，`scopeAddresses` 为目标范围之外的额外允许地址（IP、CIDR 或主机名）。工程的 targets 自动计入目标范围。开启时立即启动采集容器；关闭时停止并删除它，已保存的告警保留。保存后返回与 GET 相同的状态。AI 判定按项目设置：`aiEnabled`（默认开）、`aiAutoKill`（置信度足够时自动结束进程，默认开）、`aiAlertThreshold`（AI 置信度达到多少升为高危并推送，0.05–1，默认 0.4）、`aiKillThreshold`（达到多少自动结束进程，0.05–1，默认 0.8，不能低于告警阈值）、`aiInspectionSeconds`（巡检间隔，0 为关闭，否则 60–86400 秒，默认 900）。
+      description: 只需带上要改的字段，其余沿用当前配置。`intervalSeconds` 为进程采样间隔（5–86400 秒），`slowIntervalSeconds` 为文件检查间隔（30–604800 秒），`disabledRules` 为该环境关闭的规则，`allowlist` 为操作员确认过的可执行文件、地址和域名，`scopeAddresses` 为目标范围之外的额外允许地址（IP、CIDR 或主机名）。工程的 targets 自动计入目标范围。开启时立即启动采集容器；关闭时停止并删除它，已保存的告警保留。保存后返回与 GET 相同的状态。AI 判定按执行器环境设置：`aiEnabled`（默认开）、`aiAutoKill`（置信度足够时自动结束进程，默认开）、`aiAlertThreshold`（AI 置信度达到多少升为高危并推送，0.05–1，默认 0.4）、`aiKillThreshold`（达到多少自动结束进程，0.05–1，默认 0.8，不能低于告警阈值）、`aiInspectionSeconds`（巡检间隔，0 为关闭，否则 60–86400 秒，默认 900）。
       requestBody:
         required: true
         content:
@@ -948,7 +958,7 @@ paths:
     get:
       tags: [容器安全]
       summary: 当前项目的巡检日志，新的在前
-      description: 每结束一次巡检记一条，按项目最多保留 500 条，关闭监控后保留。每条带开始时间 `at`、`trigger`（`scheduled` 到了巡检间隔，`manual` 操作员点的「立即巡检」）、`state`（`clean`、`suspect`、`error`）、粗筛打分的进程数 `screened`、详细判定的进程数 `judged`、用时 `durationMs`、做这次巡检的容器守护模型 `model`，失败时带 `error`。`findings` 是详细判定过的进程，最严重的在前：`pid` 和 `command` 是当时的进程和命令行，`verdict` 与告警上的 `ai` 相同（含没有自动结束的原因 `held`），`alertId` 是这个结论所在的告警（结论为正常、或已确认的告警早就说了同样的话时为 `null`），`action` 是控制台在那条告警上结束进程的结果。日志在巡检结束时写入，先于状态里的 `inspection` 更新。
+      description: 每结束一次巡检记一条，按执行器环境最多保留 500 条，关闭监控后保留；响应里的 `projectId` 始终是请求的项目 ID。每条带开始时间 `at`、`trigger`（`scheduled` 到了巡检间隔，`manual` 操作员点的「立即巡检」）、`state`（`clean`、`suspect`、`error`）、粗筛打分的进程数 `screened`、详细判定的进程数 `judged`、用时 `durationMs`、做这次巡检的容器守护模型 `model`，失败时带 `error`。`findings` 是详细判定过的进程，最严重的在前：`pid` 和 `command` 是当时的进程和命令行，`verdict` 与告警上的 `ai` 相同（含没有自动结束的原因 `held`），`alertId` 是这个结论所在的告警（结论为正常、或已确认的告警早就说了同样的话时为 `null`），`action` 是控制台在那条告警上结束进程的结果。日志在巡检结束时写入，先于状态里的 `inspection` 更新。
       parameters:
         - $ref: "#/components/parameters/projectId"
       responses:
@@ -1164,9 +1174,15 @@ paths:
   /api/projects/egress-ip:
     get:
       tags: [项目]
-      summary: 项目最近一次测得的出口 IP
+      summary: 项目或执行器最近一次测得的出口 IP
+      description: "`projectId` 与 `executorId` 二选一：传项目 ID 时返回其执行器的出口 IP，传执行器 ID 时直接返回该执行器的出口 IP。容器执行器的结果随执行器持久化；内置本机执行器的结果仅在进程内存中共享，重启控制台后清空。"
       parameters:
-        - $ref: "#/components/parameters/projectId"
+        - name: projectId
+          in: query
+          schema: { type: string }
+          example: project-1
+          description: "项目的 ID；与 `executorId` 二选一。"
+        - $ref: "#/components/parameters/executorId"
       responses:
         "200":
           description: "没测过时 `result` 是 `null`；测过时是 `ip`、`location` 和测试时间 `testedAt`（毫秒时间戳）。"
@@ -1179,10 +1195,15 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     post:
       tags: [项目]
-      summary: 测试项目的出口 IP
-      description: 用项目自己的出口真实访问一次外部服务。
+      summary: 测试项目或执行器的出口 IP
+      description: 用项目所属执行器或指定执行器的出口真实访问一次外部服务。容器执行器在容器内用 curl 请求；内置本机执行器由控制台进程直接向 `https://ping0.cc/geo` 发起 HTTPS 请求，不经过 curl 或 Docker，所有本地项目共享最近一次成功结果，结果只在内存中保存。
       parameters:
-        - $ref: "#/components/parameters/projectId"
+        - name: projectId
+          in: query
+          schema: { type: string }
+          example: project-1
+          description: "项目的 ID；与 `executorId` 二选一。"
+        - $ref: "#/components/parameters/executorId"
       responses:
         "200":
           description: 测试结果，`result` 里有 `ip`、`location` 和 `testedAt`（毫秒时间戳）。
@@ -1203,6 +1224,195 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/network-tools/hosts:
+    get:
+      tags: [网络工具]
+      summary: 读取当前项目容器的 hosts 记录和容器里的 /etc/hosts
+      description: "记录按执行器环境保存在控制台这一侧（共享执行器的项目共用同一份记录与容器 `/etc/hosts` 中的那一段），响应里的 `projectId` 是请求的项目 ID；`content` 是容器里 `/etc/hosts` 的全文，容器没运行时是 `null`。"
+      parameters:
+        - $ref: "#/components/parameters/projectId"
+      responses:
+        "200":
+          description: "当前项目的 hosts 记录与容器状态。`running` 为 `false` 时没有文件可读，测试也执行不了。"
+          content:
+            application/json:
+              schema: { x-schema: Http.ContainerHostsView }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConsentRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 项目在请求期间被切换。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: 容器在运行但读不到 `/etc/hosts`。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags: [网络工具]
+      summary: 保存当前项目的 hosts 记录并写进容器
+      description: |
+        记录按执行器环境保存（共享执行器的项目共用同一份记录与容器 `/etc/hosts` 中的那一段）；容器在运行就立刻写进它的 `/etc/hosts`，没运行就等它下次启动时由控制台写入。
+        只替换控制台自己标记的那一段（`# >>> sentinel-network-tools >>>` 与 `# <<< sentinel-network-tools <<<` 之间），
+        容器里原有的其它行保持不变。地址必须是 IP，主机名不能含空格，同一个主机名只能出现一次，最多 200 条。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { x-schema: Http.ContainerHostsInput }
+            example: { projectId: project-1, entries: [{ ip: "10.0.0.1", host: "target.example.com" }] }
+      responses:
+        "200":
+          description: 保存之后的记录与容器状态；`running` 为 `false` 表示记录已存下、容器启动时才写入。
+          content:
+            application/json:
+              schema: { x-schema: Http.ContainerHostsView }
+        "400":
+          description: 记录不合格（不是 IP、主机名含空格、主机名重复、超过 200 条）或 JSON 格式错误。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConsentRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 项目在请求期间被切换。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          description: 请求体不是 JSON。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: 容器在运行但写不进 `/etc/hosts`。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/network-tools/run:
+    post:
+      tags: [网络工具]
+      summary: 在当前项目容器里执行一次 ping、curl、traceroute 或 dig
+      description: |
+        命令在当前项目的工作容器里执行，结果是那个容器所在网络看到的。目标只作为命令参数传入，
+        不拼进脚本；curl 只接受 `http://` 或 `https://` 地址。容器里没装的工具会在 `error` 里说明，
+        不会当成网络不通。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { x-schema: Http.NetworkToolRunInput }
+            example: { projectId: project-1, tool: ping, target: example.com, count: 4 }
+      responses:
+        "200":
+          description: "一次执行的结果：`command` 是实际执行的命令行，`output` 是 stdout 与 stderr，输出过长时截断并在 `truncated` 里说明。"
+          content:
+            application/json:
+              schema: { x-schema: Http.NetworkToolRunResult }
+        "400":
+          description: 工具名未知、目标为空或不合格、记录类型或 DNS 服务器不合格。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConsentRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 项目在请求期间被切换，或项目容器没有在运行。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          description: 请求体不是 JSON。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/engines/optimize-brief:
+    post:
+      tags: [工程]
+      summary: 一键优化蜂群任务说明
+      description: 用「协调者」角色指向的模型（默认跟随主模型）把粗略的任务说明改写为目标导向、可拆解分工的任务说明：保留原始目标与范围，按通用最佳实践补全目标、范围与边界、产出物和验收标准，推断内容以「（假设：…）」标注，缺失对象以「（待确认：…）」指出。只返回优化稿供预览，不创建或修改任何工程；由操作员确认后才在页面上替换输入。请求体上限 16 KiB，任务说明最多 4000 字符。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brief]
+              properties:
+                brief: { type: string, description: 待优化的任务说明。 }
+            example: { brief: "对 example.com 进行深度渗透测试" }
+      responses:
+        "200":
+          description: 优化后的任务说明；只供预览，不修改任何状态。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brief]
+                properties:
+                  brief: { type: string }
+              example: { brief: "目标：对 example.com 进行深度渗透测试，产出可复现的漏洞验证证据与明确结论。" }
+        "400":
+          description: 任务说明为空、不是字符串或超过 4000 字符，或 JSON 格式错误。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConsentRequired"
+        "405":
+          description: 只接受 POST。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: 「协调者」角色后没有可用模型。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "502":
+          description: 模型调用失败，或模型没有返回内容。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          description: 模型调用超时。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/models/remote:
     post:
@@ -2097,7 +2307,7 @@ paths:
         - $ref: "#/components/parameters/kind"
       responses:
         "200":
-          description: "指定项目里某一类的工作链路。`items` 每项有 `id`、`kind`、`title`、`intent`（这次对话或工程要做什么）、`state`（`off`、`watching`、`paused`、`analyzing`、`retrying`、`error`）、`enabled`、`active`、`nodeCount`、`pending`、`projectId`、`projectName` 和 `updatedAt`（毫秒时间戳）。"
+          description: "指定项目里普通对话的工作链路。`items` 每项有 `id`、`kind`（恒为 `session`）、`title`、`intent`（这次对话要做什么）、`state`（`off`、`watching`、`paused`、`analyzing`、`retrying`、`error`）、`enabled`、`active`、`nodeCount`、`pending`、`projectId`、`projectName` 和 `updatedAt`（毫秒时间戳）。"
           content:
             application/json:
               schema: { x-schema: Http.WorkProcessList }
@@ -2794,7 +3004,7 @@ paths:
     post:
       tags: [MITM 与 WebFuzz]
       summary: 发送一个原始 HTTP 请求
-      description: "真的会访问目标。`request` 是一个对象：`raw` 是原始 HTTP 请求报文，`target` 是目标地址（只有协议、主机和端口，路径写在请求行里），`route` 是出口（`project` 走项目容器，`direct` 直连，`mitm` 经过本项目的 MITM 代理），`timeoutMs` 是超时（1000–120000 毫秒），`insecureTLS` 是否跳过证书校验，`fixContentLength` 是否按正文重算 `Content-Length`。`password` 是走 `mitm` 出口时代理的访问密码。一个项目最多同时发 4 个请求。请求体上限 4 MB。"
+      description: "真的会访问目标。`request` 是一个对象：`raw` 是原始 HTTP 请求报文，`target` 是目标地址（只有协议、主机和端口，路径写在请求行里），`route` 是出口（`project` 走项目容器，`direct` 直连，`mitm` 经过本项目的 MITM 代理），`timeoutMs` 是超时（1000–120000 毫秒），`insecureTLS` 是否跳过证书校验，`fixContentLength` 是否按正文重算 `Content-Length`。`password` 是走 `mitm` 出口时代理的访问密码。一个项目最多同时发 4 个请求。请求体上限 4 MB。请求行写 `HTTP/1.1` 就按 HTTP/1.1 发，写 `HTTP/2` 就按 HTTP/2 发，其它版本回 `400`。HTTP/2 请求不能带 `Transfer-Encoding`，也不能走 `mitm` 出口（代理只解析 HTTP/1.1）。"
       requestBody:
         required: true
         content:
@@ -2815,7 +3025,7 @@ paths:
                 fixContentLength: true
       responses:
         "200":
-          description: "发送结果。`request` 是实际发出的请求；`response` 是响应（`proto`、`status`、`reason`、`headers`、`bodyText`、`rawText`、`truncated`、`size` 等），没有拿到响应时是 `null`；`timings` 是连接、TLS、首字节和总耗时（毫秒）；`warnings` 是警告；`error` 在失败时给出原因；`id` 和 `at`（毫秒时间戳）标识这一次发送。"
+          description: "发送结果。`request` 是实际发出的请求；`response` 是响应（`proto`、`status`、`reason`、`headers`、`bodyText`、`rawText`、`truncated`、`size` 等），没有拿到响应时是 `null`；`timings` 是连接、TLS、首字节和总耗时（毫秒）；`warnings` 是警告，包括发包引擎对请求做过的改动（例如 HTTP/2 下不发送 `Connection`、请求头名转小写）；HTTP/2 时 `response.proto` 是 `HTTP/2`，`rawText` 是由状态行、头和正文还原的文本，不是线上字节；`error` 在失败时给出原因；`id` 和 `at`（毫秒时间戳）标识这一次发送。"
           content:
             application/json:
               schema: { x-schema: Http.WebFuzzReplayResult }
@@ -3404,7 +3614,7 @@ paths:
       tags: [安全检查]
       summary: 提交一次安全检查
       description: |-
-        提交后新建一个安全检查工程并立即开始，进度和结果通过 WebSocket 的 `engines`、`engine_*` 等消息跟进。
+        提交后新建一个安全检查工程（Swarm 团队）并立即开始，进度和结果通过 WebSocket 的 `engines`、`engine_update`、`engine_post`、`engine_commander_event`、`engine_member_event` 等消息跟进。协调者用工程输入读取工具分批读取规则，再组建执行者与验证者分工执行和复核。
 
         - `projectId`：在哪个项目里检查。
         - `requestId`：调用方生成的唯一 ID。同一个 `requestId` 重复提交返回同一个工程，不会重复执行；
@@ -3413,7 +3623,7 @@ paths:
         - `input`：工程的设置，`name`（工程名称）、`limits`（`concurrency`、`roundLimit`、`maxRetries`、
           `tokenLimit`、`timeLimitMin`）和 `reportTemplateId`（总报告所用模板的 ID，Markdown 模板或 HTML 模板都可以，
           没有默认值，不传回 `400`）必填；可选 `targets`（每行一个目标）、`presetIds`、`presetOptional`、
-          `gateMode`（`auto` 或 `ai`）、`recordWorkLinks` 和 `schedule`（定时计划）。
+          `verifiersEnabled`（是否启用独立验证者，省略默认开启）、`gateMode`（`auto` 或 `ai`）和 `schedule`（定时计划）。
         - `credentials`：选中的凭据，每项带 `id` 和 `revision`，只作为本轮的检查目标。
         - `requirements`：本轮的补充要求。
 
@@ -4262,6 +4472,12 @@ components:
       schema: { type: string }
       example: project-1
       description: "当前项目的 ID。必须是被选中的那个项目，`GET /api/assets/import` 可以拿到它。"
+    executorId:
+      name: executorId
+      in: query
+      schema: { type: string }
+      example: executor-1
+      description: "执行器的 ID；用于按执行器查询或测试出口 IP，与 `projectId` 二选一。"
     page:
       name: page
       in: query
@@ -4293,16 +4509,16 @@ components:
       name: kind
       in: query
       required: true
-      schema: { type: string, enum: [session, engine] }
+      schema: { type: string, enum: [session] }
       example: session
-      description: "工作链路属于一次对话还是一个工程。工程任务自己的对话归入所属工程链路：session 列表不单独返回这些会话；用任务会话 ID 请求详情、控制、修订或证据时，会解析到所属工程链路。"
+      description: "工作链路只属于普通对话，取值固定为 `session`；取值不是 `session` 时回 `400`，文案为「请指定项目与对话类型（工程模式已改为协作画板，不再提供工作链路反推）」。工程模式不再提供工作链路：工程页的协作画板按成员展示消息、分工、成果与复核。工程成员的会话不出现在 session 列表里，用它们的 ID 请求会回 `400` 或 `404`。"
     workId:
       name: id
       in: query
       required: true
       schema: { type: string, pattern: "^[a-zA-Z0-9._:-]{1,200}$" }
       example: session-1
-      description: 对话或工程的 ID。
+      description: 对话的 ID。
     flowId:
       name: flowId
       in: path
@@ -4373,7 +4589,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: 服务不可用。 }
     MitmInvalid:
-      description: "请求体不是 JSON 对象，或者内容无效：配置、筛选条件、隐藏的域名、游标、要删除或导入的记录不合法，确认标志不是 `true`。"
+      description: "请求体不是 JSON 对象，或者内容无效：配置、筛选条件、隐藏的域名、游标、要删除或导入的记录不合法，确认标志不是 `true`。WebFuzz 的请求报文不合法也算：没有 `HTTP/1.1` 或 `HTTP/2` 的请求行、缺 `Host`、HTTP/2 请求带了 `Transfer-Encoding` 或走了 `mitm` 出口。"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -4391,7 +4607,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: 当前项目已变更，请刷新页面。 }
     MitmUnavailable:
-      description: "后端没有配置数据目录，或者没法检查 MITM 容器（Docker 不可用）。"
+      description: "后端没有配置数据目录，或者没法检查 MITM 容器（Docker 不可用）。发包时也包括工具镜像或 `replayd` 二进制不可用，以及 `replayd` 是不支持 HTTP/2 的旧构建。"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

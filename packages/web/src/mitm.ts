@@ -20,6 +20,7 @@ import {
 	readMitmStore,
 } from "./mitm-store.ts";
 import type { MitmConfig, MitmHostFilter, MitmStatus, MitmStorage } from "./mitm-types.ts";
+import { resolveOwnerTarget } from "./projects.ts";
 import { readReplaydBinary, replaydArchFromUname, replaydBinaryHint } from "./replayd-binary.ts";
 import {
 	prepareWebFuzzRaw,
@@ -29,6 +30,8 @@ import {
 	validateWebFuzzRequest,
 	writeWebFuzzState,
 } from "./webfuzz.ts";
+import { webFuzzProtocol } from "./webfuzz-protocol.ts";
+import { webFuzzRequestFromFlow } from "./webfuzz-target.ts";
 import type { WebFuzzRequest, WebFuzzResult, WebFuzzState } from "./webfuzz-types.ts";
 
 interface MitmProject {
@@ -73,6 +76,11 @@ export class MitmCenter {
 		this.docker = docker;
 	}
 
+	/** A project id runs in its executor; MITM state belongs to that environment. */
+	private resolve(id: string): string {
+		return resolveOwnerTarget(dirname(this.root), id)?.id ?? id;
+	}
+
 	private project(id: string): MitmProject {
 		const project = this.projects().find((entry) => entry.id === id);
 		if (!project || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || this.deleting.has(id))
@@ -81,35 +89,31 @@ export class MitmCenter {
 	}
 
 	directory(id: string): string {
+		id = this.resolve(id);
 		this.project(id);
 		return projectMitmDirectory(dirname(this.root), id);
 	}
 
 	webFuzzState(id: string): WebFuzzState {
+		id = this.resolve(id);
 		this.project(id);
 		return readWebFuzzState(join(this.root, id));
 	}
 
 	saveWebFuzzState(id: string, value: unknown): void {
+		id = this.resolve(id);
 		this.project(id);
 		writeWebFuzzState(join(this.root, id), value);
 	}
 
 	async importWebFuzz(id: string, flowId: unknown): Promise<WebFuzzRequest> {
+		id = this.resolve(id);
 		if (typeof flowId !== "string") throw new MitmError("请选择流量记录。");
 		const detail = await getMitmFlow(this.directory(id), flowId, await this.reader(id));
 		this.project(id);
-		if (detail.request.encoding !== "utf8" || detail.request.truncated || detail.request.captureTruncated)
-			throw new MitmError("报文为二进制或已截断，无法完整导入；请手动构造请求。");
-		const host = detail.host.includes(":") && !detail.host.startsWith("[") ? `[${detail.host}]` : detail.host;
-		return validateWebFuzzRequest({
-			raw: detail.request.text,
-			target: `${detail.scheme}://${host}:${detail.port}`,
-			route: "project",
-			timeoutMs: 30000,
-			insecureTLS: false,
-			fixContentLength: true,
-		});
+		const request = webFuzzRequestFromFlow(detail);
+		if (!request) throw new MitmError("报文为二进制或已截断，无法完整导入；请手动构造请求。");
+		return validateWebFuzzRequest(request);
 	}
 
 	async replay(
@@ -119,7 +123,11 @@ export class MitmCenter {
 		signal: AbortSignal,
 		assertAccess: () => void,
 	): Promise<WebFuzzResult> {
+		id = this.resolve(id);
 		const input = validateWebFuzzRequest(value);
+		// The proxy parses HTTP/1.1 only; refuse before a worker container is started for a send that cannot work.
+		if (input.route === "mitm" && webFuzzProtocol(input.raw) === "HTTP/2")
+			throw new MitmError("MITM 留痕出口只支持 HTTP/1.1：HTTP/2 请求请改用「项目代理」或「直连」出口。");
 		prepareWebFuzzRaw(input);
 		const project = this.project(id);
 		const active = this.replays.get(id) ?? new Set<AbortController>();
@@ -302,6 +310,7 @@ export class MitmCenter {
 	 * read hides nothing: it must not keep the operator from their traffic.
 	 */
 	hostFilter(id: string): string[] {
+		id = this.resolve(id);
 		this.project(id);
 		const path = this.hostFilterPath(id);
 		if (!existsSync(path)) return [];
@@ -319,6 +328,7 @@ export class MitmCenter {
 	 * so the proxy keeps running and its connections stay up.
 	 */
 	saveHostFilter(id: string, value: unknown): MitmHostFilter {
+		id = this.resolve(id);
 		this.project(id);
 		const hosts = normalizeHostFilter(value);
 		mkdirSync(join(this.root, id), { recursive: true, mode: 0o700 });
@@ -362,10 +372,12 @@ export class MitmCenter {
 
 	/** Docker Desktop cannot safely share WAL shared memory between Linux and the host. */
 	async listFlows(id: string, params: URLSearchParams) {
+		id = this.resolve(id);
 		return listMitmFlows(this.directory(id), params, await this.reader(id), this.flowCounts, this.hostFilter(id));
 	}
 
 	async storage(id: string): Promise<MitmStorage> {
+		id = this.resolve(id);
 		const directory = this.directory(id);
 		const cached = this.storageCache.get(id);
 		if (cached && Date.now() - cached.at < 60000) return cached.value;
@@ -411,6 +423,7 @@ export class MitmCenter {
 	}
 
 	async reader(id: string): Promise<MitmReader | undefined> {
+		id = this.resolve(id);
 		this.project(id);
 		if (!(await this.inspect(id))?.State.Running) return undefined;
 		return async (queries) => {
@@ -431,6 +444,7 @@ export class MitmCenter {
 	}
 
 	async status(id: string): Promise<MitmStatus> {
+		id = this.resolve(id);
 		const project = this.project(id);
 		const config = publicConfig(this.config(id));
 		const lanIps = [
@@ -473,6 +487,7 @@ export class MitmCenter {
 	}
 
 	save(id: string, value: unknown): Promise<MitmStatus> {
+		id = this.resolve(id);
 		return this.exclusive(id, async () => {
 			this.project(id);
 			const running = (await this.inspect(id))?.State.Running;
@@ -554,6 +569,7 @@ export class MitmCenter {
 	}
 
 	start(id: string): Promise<MitmStatus> {
+		id = this.resolve(id);
 		return this.exclusive(id, () => this.startUnlocked(id));
 	}
 
@@ -670,6 +686,7 @@ export class MitmCenter {
 	}
 
 	stop(id: string): Promise<MitmStatus> {
+		id = this.resolve(id);
 		return this.exclusive(id, () => this.stopUnlocked(id));
 	}
 
@@ -684,6 +701,7 @@ export class MitmCenter {
 	}
 
 	deleteFlows(id: string, ids: unknown): Promise<number> {
+		id = this.resolve(id);
 		return this.exclusive(id, async () => {
 			this.project(id);
 			if (ids === undefined) throw new MitmError("请选择要删除的流量记录。");
@@ -716,6 +734,7 @@ export class MitmCenter {
 	}
 
 	clear(id: string): Promise<void> {
+		id = this.resolve(id);
 		return this.exclusive(id, async () => {
 			this.flowCounts.clear();
 			this.storageCache.delete(id);
@@ -759,6 +778,7 @@ export class MitmCenter {
 	purge(id: string): Promise<void>;
 	purge<T>(id: string, unregister: () => Promise<T>): Promise<T>;
 	purge<T>(id: string, unregister?: () => Promise<T>): Promise<T | undefined> {
+		id = this.resolve(id);
 		this.project(id);
 		this.deleting.add(id);
 		for (const controller of this.replays.get(id) ?? []) controller.abort();

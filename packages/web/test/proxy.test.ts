@@ -563,7 +563,9 @@ test("creating a proxied project starts the sidecar before the container that jo
 	expect(containerRun).toContain(`--network container:${singboxContainerNameFor(project.id)}`);
 	expect(containerRun).not.toContain("--network host");
 	expect(containerRun).not.toContain("--add-host");
-	expect(containerRun).toContain(`-v ${project.workDir}:/work`);
+	const mountRoot = join(agentDir, "executor-work", project.executorId ?? project.id);
+	expect(containerRun).toContain(`-v ${mountRoot}:/work`);
+	expect(containerRun).toContain(`-v ${project.workDir}:/work/${project.workDirName}`);
 	// The generated configuration is on disk, ready for the sidecar to mount.
 	expect(existsSync(join(agentDir, "proxy", `${project.id}.json`))).toBe(true);
 });

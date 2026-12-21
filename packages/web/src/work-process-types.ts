@@ -1,4 +1,9 @@
-/** Evidence-backed, read-only reconstructions of conversations and engineering runs. */
+/**
+ * What a work link was reconstructed from. `engine` is no longer produced: an
+ * engineering run shows its blackboard and mention graph instead. The value
+ * stays in the union so graphs saved before that are still recognized, left on
+ * disk, and never scheduled again.
+ */
 export type WorkProcessKind = "session" | "engine";
 export type WorkNodeStatus = "unknown" | "running" | "done" | "failed" | "blocked" | "abandoned";
 export type WorkEdgeKind = "contains" | "dispatch" | "sequence" | "dependency" | "pivot" | "merge";
@@ -107,4 +112,29 @@ export interface WorkRevision {
 	at: number;
 	nodes: WorkNode[];
 	edges: WorkEdge[];
+}
+
+/** What ended one attempt to analyze a batch. Only `success` moves the graph. */
+export type WorkAttemptOutcome = "success" | "refused" | "truncated" | "timeout" | "aborted" | "error";
+
+/**
+ * One attempt to analyze a batch, kept so a failure can still be diagnosed
+ * after the link's own `error` field has been overwritten by the next one.
+ */
+export interface WorkAttempt {
+	at: number;
+	outcome: WorkAttemptOutcome;
+	/** The reason verbatim; null only when the attempt succeeded. */
+	error: string | null;
+	model: string | null;
+	/** Records asked for in this attempt, after any shrinking. */
+	batchSize: number;
+	/** Whether the attempt used the compact output format. */
+	compact: boolean;
+	durationMs: number;
+	/** Records still unanalyzed when the attempt started. */
+	pending: number;
+	/** The revision this attempt produced, or the one in force when it started. */
+	revision: number;
+	usage: { input: number; output: number; total: number };
 }

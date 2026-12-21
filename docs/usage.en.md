@@ -31,6 +31,11 @@ The platform covers Web, mini-program, and app testing. These clients run in dif
 ## Usage
 
 Create a project before using the console; otherwise it cannot be used.
+
+A project can use a container executor or the built-in **Local** executor. The local executor runs in the host shell as the user running the pi service and is shared by all local projects. It has no sandbox or rollback, and files and commands are not restricted to the project directory. Exit-IP checks remain available: the console sends the HTTPS request directly without curl or Docker. Proxy, traffic audit, MITM, WebFuzz, container network and security monitoring, container start/stop/rebuild, vulnerability PoC, code monitoring, and Android/iOS are unavailable. Creating a local project or switching executor kinds asks for risk confirmation. See [security boundaries](security.en.md#section-2).
+
+A container executor mounts only the project directories linked to it. Projects sharing that executor can read each other's data under `/work`; directories of projects not linked to it are not visible in its container. Linking, unlinking, or switching a project refreshes the affected executor containers, recreating running containers to apply the new mounts.
+
 ![Projects and container management](../images/screenshots/projects.png)
 
 ![Create a project](../images/screenshots/project-create.png)
@@ -54,7 +59,7 @@ The design goal is to use fewer tools and less context. If you do not enable the
 
 ## Engagement mode
 
-For batch testing. It uses a commander architecture for multi-task orchestration and is still experimental; try it at your own risk.
+For batch testing. It uses a Swarm team — a coordinator organizes named executors and verifiers by publishing public assignments on a shared board — and is still experimental; try it at your own risk.
 
 ![New engagement and target configuration](../images/screenshots/engagement-create.png)
 
@@ -62,9 +67,9 @@ For batch testing. It uses a commander architecture for multi-task orchestration
 
 ## Approval
 
-Assign the Gatekeeper role under Settings → Models, using an endpoint with sufficient request capacity. AI Approval judges supported calls; failures and timeouts allow execution. See [security boundaries](security.en.md#section-2) for coverage.
+Assign the Gatekeeper role under Settings → Models, using an endpoint with sufficient request capacity. AI Approval judges supported calls; failures and timeouts allow execution. The three rule modes only handle commands that match a dangerous-command rule: a hit under Block does not run — the model is told that its operation triggered risk control; a hit under AI Approval reuses the same Gatekeeper; a hit under Ask the operator goes into the approval queue. Rules are maintained under Settings → Rule mode, and the bottom of that page tries a command and lists the rules it matches. See [security boundaries](security.en.md#section-2) for coverage.
 
-The "Approval" item in the sidebar has two tabs. "AI Approval" is the Gatekeeper decision log (verdict, reason, duration, model). "Auto Approval" is the log of calls that no one judged: Auto mode, manual allow/block in Approval mode, and tools not covered by the Gatekeeper (read / edit / write, or when the MCP switch is off). Every bash, MCP, and plugin call leaves one record. Together the two tabs cover every call exactly once and support filtering by project, session, source, time, and keyword.
+The "Approval" item in the sidebar has two tabs. "AI Approval" is the Gatekeeper decision log (verdict, reason, duration, model). "Auto Approval" is the log of calls that no one judged: Auto mode, manual allow/block in Approval mode, commands blocked directly by a rule in the rule modes (listed separately as "Rule blocks"), and tools not covered by the Gatekeeper (read / edit / write, or when the MCP switch is off). Every bash, MCP, and plugin call leaves one record. Together the two tabs cover every call exactly once and support filtering by project, session, source, time, and keyword.
 
 ![Approval and tool-call audit](../images/screenshots/approvals.png)
 
@@ -135,6 +140,8 @@ Open Intelligence → Open-source intel and add repository URLs, branches, and a
 ## Models, supervision, and files
 
 Add an endpoint under Settings → Models and assign the main role. Other roles can follow the main model or use a separate endpoint. Enable supervision in the conversation to record progress and advice on the Supervision page. Open Files from the conversation toolbar for uploads, previews, and folder downloads.
+
+Playbook cards are maintained under 资产与工具 → Playbooks. When the agent meets a vulnerability class it cannot cover with a single POC, a card carries the method: when a tool's output matches a card's trigger (for example a login page that returns `rememberMe=deleteMe`), the supervisor reminds the main agent to read the card only if it is relevant to the current test. The conversation must have supervision enabled: in intervene mode the reminder goes to the main agent, at most once per card per conversation; in observe mode the supervisor window only logs that a card matched. The bottom of the page runs a pasted tool output past the triggers and shows which cards match. See the [feature reference](features.en.md#section-20).
 
 ![Model roles](../images/screenshots/model-roles.png)
 

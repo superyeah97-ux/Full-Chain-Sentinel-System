@@ -9,8 +9,10 @@
  */
 
 import {
+	Activity,
 	Apple,
 	Bell,
+	BookOpen,
 	Boxes,
 	Waypoints,
 	Bot,
@@ -261,6 +263,16 @@ export function ApiModelIcon(props: IconProps) {
 	return <Network size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
 }
 
+/** Settings: network diagnostics run inside the project container. */
+export function NetworkToolsIcon(props: IconProps) {
+	return <Activity size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
+}
+
+/** Settings: the container's /etc/hosts, written by the console. */
+export function HostsIcon(props: IconProps) {
+	return <FileText size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
+}
+
 /** Sider menu: Android devices (the Droid plugin). */
 export function DroidIcon(props: IconProps) {
 	return <Smartphone size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
@@ -344,6 +356,11 @@ export function GateIcon(props: IconProps) {
 /** Sider menu and composer: supervision of the conversation. */
 export function SupervisorIcon(props: IconProps) {
 	return <Eye size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
+}
+
+/** The 打法库 page: the playbook cards the supervisor points the agent at. */
+export function PlaybookIcon(props: IconProps) {
+	return <BookOpen size={NAV_SIZE} strokeWidth={NAV_STROKE} {...props} />;
 }
 
 /**

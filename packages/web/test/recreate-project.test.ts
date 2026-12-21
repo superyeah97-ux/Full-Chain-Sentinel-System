@@ -67,7 +67,9 @@ test("rebuilding replaces the gateway pair in dependency order and keeps the pro
 	expect(runWork).toBeGreaterThan(runGateway);
 	expect(lines[runGateway]).toContain("NET_ADMIN");
 	expect(lines[runWork]).not.toContain("NET_ADMIN");
-	expect(lines[runWork]).toContain(`-v ${project.workDir}:/work`);
+	const mountRoot = join(agentDir, "executor-work", project.executorId ?? project.id);
+	expect(lines[runWork]).toContain(`-v ${mountRoot}:/work`);
+	expect(lines[runWork]).toContain(`-v ${project.workDir}:/work/${project.workDirName}`);
 });
 
 test("an unknown project fails before docker is invoked", async () => {

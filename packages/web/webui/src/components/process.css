@@ -110,6 +110,23 @@
 	min-width: 0;
 }
 
+/* 「调用」/「输出」两块的小标题行：标签在左，复制按钮在右。 */
+.steprow .steprow__blockhead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 22px;
+}
+
+.steprow .steprow__blockhead .ant-btn {
+	flex: none;
+	height: 20px;
+	padding: 0 4px;
+	font-size: 11px;
+	color: var(--dim);
+}
+
 .steprow .steprow__details .steprow__pre {
 	margin-top: 4px;
 }

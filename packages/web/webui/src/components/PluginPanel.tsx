@@ -999,10 +999,15 @@ export function PluginPanel({
 									key: "source",
 									label: t("源码"),
 									span: 2,
+									// The link is whatever the manifest says: nothing checks that it is where
+									// the code about to be installed comes from.
 									children: (
-										<a href={manifest?.source} target="_blank" rel="noreferrer">
-											{manifest?.source}
-										</a>
+										<Space size={6}>
+											<a href={manifest?.source} target="_blank" rel="noreferrer">
+												{manifest?.source}
+											</a>
+											<Tag>{t("未验证")}</Tag>
+										</Space>
 									),
 								},
 							]}
@@ -1022,6 +1027,9 @@ export function PluginPanel({
 								privileged {manifest?.permissions.privileged ? t("是") : t("否")}
 							</Tag>
 						</Space>
+
+						{/* Said where the install is decided, not only in the note under the list. */}
+						<Text type="secondary">{t("该插件的工具会被 Agent 在自动执行模式下直接调用，不经逐条审批。")}</Text>
 
 						<Checkbox
 							className="pluginhub-ack"
@@ -1220,13 +1228,18 @@ export function PluginPanel({
 						<Text strong className="pluginhub-section">
 							{t("工具")}
 						</Text>
-						<Space size={6} wrap>
-							{selected.manifest.tools.length > 0 ? (
-								selected.manifest.tools.map((tool) => <Text code key={tool.name}>{tool.name}</Text>)
-							) : (
-								<Text type="secondary">{t("manifest 未声明工具")}</Text>
-							)}
-						</Space>
+						{selected.manifest.tools.length === 0 ? (
+							<Text type="secondary">{t("manifest 未声明工具")}</Text>
+						) : (
+							/* Tool names are plain monospace, so a dot is what keeps two apart. */
+							<Space size={8} wrap split={<Text type="secondary">·</Text>}>
+								{selected.manifest.tools.map((tool) => (
+									<Text code key={tool.name}>
+										{tool.name}
+									</Text>
+								))}
+							</Space>
+						)}
 
 						{selected.manifest.ui?.sidebar ? (
 							<>
@@ -1292,23 +1305,29 @@ export function PluginPanel({
 												</Space>
 											</>
 										) : (
-											<>
+										<>
+											<dl className="pluginhub-config">
 												{selected.manifest.config.map((field) => (
-													<Space key={field.key} size={8} className="pluginhub-cfgrow">
-														<Text code>{field.key}</Text>
-														<Text type="secondary">
-															{selected.configured.includes(field.key)
-																? field.type === "secret"
-																	? t("已设置，不回显")
-																	: selected.values[field.key] || t("已设置")
-																: t("未设置")}
-														</Text>
-													</Space>
+													<div key={field.key}>
+														<dt>
+															<Text code>{field.key}</Text>
+														</dt>
+														<dd>
+															<Text type="secondary">
+																{selected.configured.includes(field.key)
+																	? field.type === "secret"
+																		? t("已设置，不回显")
+																		: selected.values[field.key] || t("已设置")
+																	: t("未设置")}
+															</Text>
+														</dd>
+													</div>
 												))}
-												<Button disabled={busy} onClick={() => openConfig(selected)}>
-													{t("改配置")}
-												</Button>
-											</>
+											</dl>
+											<Button disabled={busy} onClick={() => openConfig(selected)}>
+												{t("改配置")}
+											</Button>
+										</>
 										),
 								},
 								{
@@ -1329,91 +1348,93 @@ export function PluginPanel({
 								{
 									key: "artifacts",
 									label: t("产物"),
-									children: (
-										<>
-											<Space size={8} wrap>
-												<Input
-													allowClear
-													style={{ width: 240 }}
-													value={artifactQuery}
-													placeholder={t("筛选产物路径")}
-													onChange={(event) => {
-														setArtifactQuery(event.target.value);
-														setArtifactPage(0);
-													}}
-												/>
+					children: (
+						/* One column: the filter row, the pager, the files and the hint each
+						   take a line, instead of flowing into each other as inline blocks. */
+						<Space orientation="vertical" size={8} style={{ width: "100%" }}>
+							<Space size={8} wrap>
+								<Input
+									allowClear
+									style={{ width: 240 }}
+									value={artifactQuery}
+									placeholder={t("筛选产物路径")}
+									onChange={(event) => {
+										setArtifactQuery(event.target.value);
+										setArtifactPage(0);
+									}}
+								/>
+								<Button
+									disabled={busy}
+									onClick={() => {
+										setArtifactPage(0);
+										onListArtifacts(selected.hostId, selected.manifest.id);
+									}}
+								>
+									{selectedArtifacts ? t("刷新产物") : t("加载产物")}
+								</Button>
+							</Space>
+							{selectedArtifacts ? (
+								allArtifacts.length === 0 ? (
+									<Text type="secondary">{t("还没有产物。")}</Text>
+								) : filteredArtifacts.length === 0 ? (
+									<Text type="secondary">{t("没有匹配「{query}」的产物。", { query: artifactQuery })}</Text>
+								) : (
+									<>
+										<Space size={8} wrap className="pluginhub-pager">
+											<Text type="secondary">
+												{t("共 {count} 个", { count: filteredArtifacts.length })}
+												{artifactQuery ? t("（全部 {count} 个）", { count: allArtifacts.length }) : ""}
+											</Text>
+											<Button
+												size="small"
+												disabled={artifactPageIndex === 0}
+												onClick={() => setArtifactPage(artifactPageIndex - 1)}
+											>
+												{t("上一页")}
+											</Button>
+											<Text type="secondary">
+												{artifactPageIndex + 1} / {artifactPageCount}
+											</Text>
+											<Button
+												size="small"
+												disabled={artifactPageIndex >= artifactPageCount - 1}
+												onClick={() => setArtifactPage(artifactPageIndex + 1)}
+											>
+												{t("下一页")}
+											</Button>
+										</Space>
+										{visibleArtifacts.map((artifact) => (
+											<Space key={artifact.path} size={8} className="pluginhub-artifact">
+												<Text code>{artifact.path}</Text>
+												<Text type="secondary">{formatSize(artifact.size)}</Text>
 												<Button
+													size="small"
+													type="link"
 													disabled={busy}
-													onClick={() => {
-														setArtifactPage(0);
-														onListArtifacts(selected.hostId, selected.manifest.id);
-													}}
+													onClick={() =>
+														onFetchArtifact(selected.hostId, selected.manifest.id, artifact.path)
+													}
 												>
-													{selectedArtifacts ? t("刷新产物") : t("加载产物")}
+													{t("拉取")}
 												</Button>
 											</Space>
-											{selectedArtifacts ? (
-												allArtifacts.length === 0 ? (
-													<Text type="secondary">{t("还没有产物。")}</Text>
-												) : filteredArtifacts.length === 0 ? (
-													<Text type="secondary">{t("没有匹配「{query}」的产物。", { query: artifactQuery })}</Text>
-												) : (
-													<>
-														<Space size={8} wrap className="pluginhub-pager">
-															<Text type="secondary">
-																{t("共 {count} 个", { count: filteredArtifacts.length })}
-																{artifactQuery ? t("（全部 {count} 个）", { count: allArtifacts.length }) : ""}
-															</Text>
-															<Button
-																size="small"
-																disabled={artifactPageIndex === 0}
-																onClick={() => setArtifactPage(artifactPageIndex - 1)}
-															>
-																{t("上一页")}
-															</Button>
-															<Text type="secondary">
-																{artifactPageIndex + 1} / {artifactPageCount}
-															</Text>
-															<Button
-																size="small"
-																disabled={artifactPageIndex >= artifactPageCount - 1}
-																onClick={() => setArtifactPage(artifactPageIndex + 1)}
-															>
-																{t("下一页")}
-															</Button>
-														</Space>
-														{visibleArtifacts.map((artifact) => (
-															<Space key={artifact.path} size={8} className="pluginhub-artifact">
-																<Text code>{artifact.path}</Text>
-																<Text type="secondary">{formatSize(artifact.size)}</Text>
-																<Button
-																	size="small"
-																	type="link"
-																	disabled={busy}
-																	onClick={() =>
-																		onFetchArtifact(selected.hostId, selected.manifest.id, artifact.path)
-																	}
-																>
-																	{t("拉取")}
-																</Button>
-															</Space>
-														))}
-														{allArtifacts.length >= 2000 ? (
-															<Text type="secondary">
-																{t("最多列出 2000 个产物，更早的文件请先清理。")}
-															</Text>
-														) : null}
-													</>
-												)
-											) : (
-												<Text type="secondary">{t("点上面的按钮读取产物列表。")}</Text>
-											)}
+										))}
+										{allArtifacts.length >= 2000 ? (
 											<Text type="secondary">
-												{t("拉取的文件保存到当前项目的")} <Text code>evidence/plugin/</Text>
-												{t("下。")}
+												{t("最多列出 2000 个产物，更早的文件请先清理。")}
 											</Text>
-										</>
-									),
+										) : null}
+									</>
+								)
+							) : (
+								<Text type="secondary">{t("点上面的按钮读取产物列表。")}</Text>
+							)}
+							<Text type="secondary">
+								{t("拉取的文件保存到当前项目的")} <Text code>evidence/plugin/</Text>
+								{t("下。")}
+							</Text>
+						</Space>
+					),
 								},
 							]}
 						/>

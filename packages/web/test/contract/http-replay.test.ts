@@ -704,11 +704,15 @@ const STEPS: Step[] = [
 /** Operations that are not sent, and why. Each would do something no test may do to a backend. */
 const NOT_SENT: Record<string, string> = {
 	"POST /api/models/remote": "向模型服务商发真实请求",
+	"POST /api/engines/optimize-brief": "调用协调者模型向模型服务商发真实请求",
 	"POST /api/projects/egress-ip": "让项目容器访问外网",
 	"POST /api/projects/network-security": "暂停容器并安装真实防火墙规则，使用独立隔离测试验证",
 	"POST /api/container-security/scan": "需要真实的采集容器，使用独立隔离测试验证",
 	"POST /api/container-security/evidence": "需要真实的采集容器，使用独立隔离测试验证",
 	"POST /api/container-security/kill": "需要真实的采集容器，使用独立隔离测试验证",
+	"GET /api/network-tools/hosts": "需要正在运行的项目容器",
+	"POST /api/network-tools/hosts": "会改写项目容器里的 /etc/hosts",
+	"POST /api/network-tools/run": "会让项目容器向目标发真实流量",
 	"POST /api/mitm/start": "启动容器里的代理",
 	"POST /api/mitm/stop": "停止容器里的代理",
 	"POST /api/mitm/webfuzz/send": "真的访问目标",

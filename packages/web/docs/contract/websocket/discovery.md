@@ -1,12 +1,12 @@
 # 资产测绘与 Web 搜索配置
 
-资产测绘接入 FOFA、360 Quake 和奇安信 Hunter，Web 搜索使用 Tavily。密钥保存在服务端，永不回显给浏览器。只有「已启用、已配置密钥、已验证通过」的平台才会把对应工具挂给 Agent。
+资产测绘接入 FOFA、360 Quake 和奇安信 Hunter，Web 搜索支持 Tavily 与 DeepSeek（两家 Key 可在同一号池共存）。密钥保存在服务端，永不回显给浏览器。资产测绘平台只有「已启用、已配置密钥、已验证通过」才会把对应工具挂给 Agent；Web 搜索只要存在已启用且带密钥的 Key 就挂载对应工具，无需先测试连接。
 
 | 项目 | 说明 |
 | --- | --- |
 | 上行消息 | 9 种 |
 | 下行消息 | 4 种 |
-| 处理代码 | `packages/web/src/server.ts` 第 2852–2854、2855–2865、2866–2874、2875–2886、2887–2889、2890–2903、2904–2913、2914–2923、2924–2929行 |
+| 处理代码 | `packages/web/src/server.ts` 第 3155–3157、3158–3168、3169–3177、3178–3189、3190–3192、3193–3206、3207–3216、3217–3226、3227–3232行 |
 
 字段形状以 `packages/web/src/protocol.ts` 为准（浏览器视角在 `packages/web/webui/src/types.ts`）。通用约定见 [README](README.md)。「字段」一行给出字段名、类型和类型定义里的注释。
 
@@ -119,7 +119,7 @@
 
 ### `save_websearch_key`
 
-保存一个 Web 搜索密钥。
+保存一个 Web 搜索密钥（Tavily 或 DeepSeek）。启用的 Key 保存后立即参与轮换，无需先测试连接；两家 Key 可以共存。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -135,6 +135,7 @@
 	"type": "save_websearch_key",
 	"key": {
 		"label": "备用账号",
+		"provider": "tavily",
 		"key": "tvly-example-key-c77d",
 		"enabled": true
 	}
@@ -183,11 +184,11 @@
 
 ### `test_websearch_key`
 
-测试一个 Web 搜索密钥。
+测试一个 Web 搜索密钥的连接与额度（可选，不影响 Key 是否可用与工具挂载；草稿 Key 可用 `provider` 指定服务商）。
 
 | 项目 | 内容 |
 | --- | --- |
-| 字段 | `id`（可选）：string；`key`（可选）：string |
+| 字段 | `id`（可选）：string；`key`（可选）：string；`provider`（可选）：SentinelWebSearchProvider |
 | 回复请求方 | `websearch_test_result` |
 | 广播 | `websearch_config`、`snapshot` |
 | 失败文案 | 无 |
@@ -300,6 +301,7 @@ Web 搜索的配置。密钥不回显。
 			{
 				"id": "tvk-5f1c9a2e",
 				"label": "主账号",
+				"provider": "tavily",
 				"enabled": true,
 				"hasKey": true,
 				"verified": true,
@@ -317,6 +319,7 @@ Web 搜索的配置。密钥不回显。
 			{
 				"id": "tvk-8d3b7e41",
 				"label": "备用账号",
+				"provider": "deepseek",
 				"enabled": false,
 				"hasKey": true,
 				"verified": false,

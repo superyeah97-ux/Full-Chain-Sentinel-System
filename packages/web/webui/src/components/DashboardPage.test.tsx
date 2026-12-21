@@ -1,23 +1,25 @@
 /**
  * Static-render tests for the landing page.
  *
- * The page is a fixed shape: the page head, the metric strip, two ten-row
- * streams and three bottom blocks. What these assertions pin down is that the
- * streams carry the project's own records — both approval buckets together,
- * blocked commands with their reason — and that neither stream grows past ten
- * rows, since the pages behind them hold the rest.
+ * The page is a fixed shape: the page head (whose title is the project
+ * switcher), the environment row, the metric strip, three overview blocks and
+ * two ten-row streams. What these assertions pin down is that the streams
+ * carry the project's own records — both approval buckets together, blocked
+ * commands with their reason — and that neither stream grows past ten rows,
+ * since the pages behind them hold the rest.
  */
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { DashboardPage } from "./DashboardPage.tsx";
-import type {
-	SentinelEngine,
-	SentinelGateDecision,
-	SentinelProjectInfo,
-	SentinelVulnStats,
-	SentinelVulnSummary,
-	SessionInfoView,
+import {
+	EMPTY_PROXY_CONFIG,
+	type SentinelEngine,
+	type SentinelGateDecision,
+	type SentinelProjectInfo,
+	type SentinelVulnStats,
+	type SentinelVulnSummary,
+	type SessionInfoView,
 } from "../types.ts";
 
 const STATS: SentinelVulnStats = {
@@ -89,6 +91,11 @@ function render(overrides: Partial<Parameters<typeof DashboardPage>[0]> = {}): s
 	return renderToStaticMarkup(
 		<DashboardPage
 			project={PROJECT}
+			projects={[PROJECT]}
+			proxyConfig={EMPTY_PROXY_CONFIG}
+			busy={false}
+			mode="auto"
+			connected
 			sessions={SESSIONS}
 			runningSessions={[]}
 			engines={ENGINES}
@@ -99,13 +106,16 @@ function render(overrides: Partial<Parameters<typeof DashboardPage>[0]> = {}): s
 			loading={false}
 			onNavigate={() => {}}
 			onOpenSession={() => {}}
+			onSwitchProject={() => {}}
+			onCreateProject={async () => null}
+			onManageProjects={() => {}}
 			{...overrides}
 		/>,
 	);
 }
 
 describe("DashboardPage", () => {
-	test("both streams and the three bottom blocks are on the page", () => {
+	test("the three overview blocks sit above both streams", () => {
 		const html = render();
 		expect(html).toContain("Agent 提交的漏洞");
 		expect(html).toContain("审批命令");
@@ -114,6 +124,20 @@ describe("DashboardPage", () => {
 		expect(html).toContain("漏洞分布");
 		expect(html).toContain("PAY-0037");
 		expect(html).toContain("支付回调签名排查");
+		// 运行状态 / 最近会话 / 漏洞分布 come first; the two streams follow them.
+		expect(html.indexOf("dashboard__cols--3")).toBeLessThan(html.indexOf("dashboard__cols--2"));
+	});
+
+	test("the title is the project switcher and the environment row carries mode, container and exit IP", () => {
+		const html = render();
+		expect(html).toContain("project-switcher");
+		expect(html).toContain("切换项目：支付网关渗透测试");
+		expect(html).toContain("自动执行");
+		expect(html).toContain("容器运行中");
+		// Nothing is fetched in a static render, so the exit IP shows its placeholder.
+		expect(html).toContain("出口 IP");
+		// The mode tag is the console's own, so it only shows while the socket is connected.
+		expect(render({ connected: false })).not.toContain("自动执行");
 	});
 
 	test("AI and automatic approvals share one stream, and a block keeps its reason", () => {
@@ -129,6 +153,14 @@ describe("DashboardPage", () => {
 		expect(html).toContain("人工放行");
 		expect(html).toContain("拦截");
 		expect(html).toContain("批量注入会写入生产库");
+	});
+
+	test("a rule's block in rule mode is not badged 自动放行", () => {
+		const html = render({
+			gateDecisions: [decision({ approval: "auto", decision: "block", reason: "规则「破坏文件系统」" })],
+		});
+		expect(html).toContain("规则拦截");
+		expect(html).not.toContain("自动放行");
 	});
 
 	test("neither stream shows more than ten rows", () => {

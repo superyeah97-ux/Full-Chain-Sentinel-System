@@ -1673,6 +1673,77 @@
 				"footnote"
 			]
 		},
+		"ContainerHostEntry": {
+			"type": "object",
+			"description": "One `地址 主机名` line the console keeps for one executor environment.",
+			"properties": {
+				"host": {
+					"type": "string"
+				},
+				"ip": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"ip",
+				"host"
+			]
+		},
+		"ContainerHostsInput": {
+			"type": "object",
+			"properties": {
+				"entries": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ContainerHostEntry"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId",
+				"entries"
+			]
+		},
+		"ContainerHostsView": {
+			"type": "object",
+			"description": "What the page shows about the container's `/etc/hosts`.",
+			"properties": {
+				"container": {
+					"type": "string"
+				},
+				"content": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "The whole file as it is inside the container, or null when it is not running."
+				},
+				"entries": {
+					"type": "array",
+					"description": "The entries the console manages, which are also written into the container.",
+					"items": {
+						"$ref": "#/$defs/ContainerHostEntry"
+					}
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"running": {
+					"type": "boolean",
+					"description": "False means there is nothing to read or write until the container is started."
+				}
+			},
+			"required": [
+				"projectId",
+				"container",
+				"running",
+				"entries",
+				"content"
+			]
+		},
 		"ContainerSecurityAiAction": {
 			"type": "object",
 			"description": "The console ending a process on a verdict, without the operator asking.",
@@ -5465,6 +5536,94 @@
 				"complete"
 			]
 		},
+		"NetworkToolRunInput": {
+			"type": "object",
+			"description": "What the page sends for one run. Only `tool` and `target` are always read.",
+			"properties": {
+				"count": {
+					"type": "number",
+					"description": "ping only: how many echo requests, 1 to 10."
+				},
+				"method": {
+					"type": "string",
+					"description": "curl only: `GET` or `HEAD`."
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"recordType": {
+					"type": "string",
+					"description": "dig only: the record type, such as `A` or `MX`."
+				},
+				"server": {
+					"type": "string",
+					"description": "dig only: which DNS server to ask; absent uses the container's resolver."
+				},
+				"target": {
+					"type": "string",
+					"description": "ping / traceroute: a host name or an IP address. curl: an http(s) URL. dig: a name."
+				},
+				"tool": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"projectId",
+				"tool",
+				"target"
+			]
+		},
+		"NetworkToolRunResult": {
+			"type": "object",
+			"description": "One run, as the page shows it: the command, what it printed, how it ended.",
+			"properties": {
+				"command": {
+					"type": "string",
+					"description": "The command line that actually ran, for the operator to read and repeat."
+				},
+				"durationMs": {
+					"type": "number"
+				},
+				"error": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Why nothing ran (container down, tool missing, input refused), else null."
+				},
+				"exitCode": {
+					"type": "number"
+				},
+				"ok": {
+					"type": "boolean"
+				},
+				"output": {
+					"type": "string",
+					"description": "stdout and stderr together, cut to a size a browser can show."
+				},
+				"tool": {
+					"enum": [
+						"ping",
+						"curl",
+						"traceroute",
+						"dig"
+					]
+				},
+				"truncated": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"tool",
+				"command",
+				"ok",
+				"exitCode",
+				"durationMs",
+				"output",
+				"truncated",
+				"error"
+			]
+		},
 		"Omit__CredentialRecord__token_passphrase_password_privateKey_validationToken": {
 			"type": "object",
 			"properties": {
@@ -5859,15 +6018,28 @@
 		"Omit__SentinelEngineCreateInput__targets_doctrines": {
 			"type": "object",
 			"properties": {
+				"brief": {
+					"type": "string",
+					"description": "Task description for a \"team\" run: required and non-empty when `kind` is \"team\", ignored for an engagement."
+				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's worker sessions may mount; every omitted switch is off, which is how engines predating these switches ran."
+					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"gateMode": {
-					"description": "Defaults to `auto` when omitted, which is what engines predating it used.",
+					"description": "Defaults to `auto` when omitted.",
 					"enum": [
 						"auto",
+						"rule-block",
+						"rule-ai",
 						"ai"
+					]
+				},
+				"kind": {
+					"description": "Run kind; omitted means \"engagement\". A \"team\" run is a generic swarm team (蜂群).",
+					"enum": [
+						"engagement",
+						"team"
 					]
 				},
 				"limits": {
@@ -5878,43 +6050,31 @@
 				},
 				"presetIds": {
 					"type": "array",
-					"description": "Preset agents the commander may use; empty or omitted means no restriction.",
+					"description": "Preset agents the coordinator may assign; empty or omitted means no restriction.",
 					"items": {
 						"type": "string"
 					}
 				},
 				"presetOptional": {
 					"type": "boolean",
-					"description": "Whether a task may run without a preset; omitted means it may."
-				},
-				"recordWorkLinks": {
-					"type": "boolean",
-					"description": "Opt in to recording this engineering run's work links; off when omitted."
+					"description": "Whether a member may run without a preset; omitted means it may."
 				},
 				"reportTemplateId": {
 					"type": "string",
-					"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required: no template is taken by default."
+					"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required for an engagement (no template is taken by default); optional for a team — omitted means the team only saves a final conclusion and archives no report."
 				},
 				"schedule": {
 					"$ref": "#/$defs/SentinelEngineScheduleInput",
 					"description": "When set, the engine is saved as scheduled instead of starting immediately."
 				},
-				"supervision": {
-					"description": "Supervision for this run, chosen while it is created. Omitted or null leaves it off; the run's page can turn it on or change it at any time.",
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelEngineSupervision"
-						},
-						{
-							"type": "null"
-						}
-					]
+				"verifiersEnabled": {
+					"type": "boolean",
+					"description": "Whether this run may use independent verifiers and reviews; omitted means enabled."
 				}
 			},
 			"required": [
 				"name",
-				"limits",
-				"reportTemplateId"
+				"limits"
 			]
 		},
 		"Omit__SentinelEngineLimits__maxRetries": {
@@ -6546,6 +6706,10 @@
 				"ios": {
 					"type": "boolean",
 					"description": "Worker sessions mount the iOS toolset; independent of Android."
+				},
+				"localBoard": {
+					"type": "boolean",
+					"description": "Private per-executor local blackboard (local_board tool + digest + mirror). Defaults true."
 				}
 			}
 		},
@@ -7986,6 +8150,10 @@
 				"id": {
 					"type": "string"
 				},
+				"rule": {
+					"$ref": "#/$defs/SentinelApprovalRule",
+					"description": "The dangerous-command rule the request matched; absent when the mode itself asked."
+				},
 				"source": {
 					"type": "string",
 					"description": "Which agent issued the command, e.g. \"主代理\" or \"子代理\"."
@@ -7995,6 +8163,26 @@
 				"id",
 				"command",
 				"cwd"
+			]
+		},
+		"SentinelApprovalRule": {
+			"type": "object",
+			"description": "The rule an approval request names: enough for the card to say why it asks.",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"level": {
+					"$ref": "#/$defs/SentinelRuleLevel"
+				},
+				"title": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"title",
+				"level"
 			]
 		},
 		"SentinelAsset": {
@@ -8085,7 +8273,7 @@
 				},
 				"source": {
 					"type": "string",
-					"description": "Who first reported it: \"主代理\" / \"子代理 <runId>\" / \"工程任务「…」\"."
+					"description": "Who first reported it: \"主代理\" / \"子代理 <runId>\" / \"工程成员「…」\"."
 				},
 				"status": {
 					"$ref": "#/$defs/SentinelAssetState"
@@ -8516,7 +8704,7 @@
 				},
 				"source": {
 					"type": "string",
-					"description": "Who first reported it: \"主代理\" / \"子代理 <runId>\" / \"工程任务「…」\"."
+					"description": "Who first reported it: \"主代理\" / \"子代理 <runId>\" / \"工程成员「…」\"."
 				},
 				"status": {
 					"$ref": "#/$defs/SentinelAssetState"
@@ -10348,19 +10536,96 @@
 				"not_security"
 			]
 		},
-		"SentinelCommanderPermissionSet": {
+		"SentinelCommandRuleHit": {
 			"type": "object",
+			"description": "One rule a command matched.",
 			"properties": {
-				"bash": {
-					"type": "boolean"
+				"id": {
+					"type": "string"
 				},
-				"read": {
-					"type": "boolean"
+				"level": {
+					"$ref": "#/$defs/SentinelRuleLevel"
+				},
+				"reason": {
+					"type": "string",
+					"description": "What in the command matched, in one sentence."
+				},
+				"title": {
+					"type": "string"
 				}
 			},
 			"required": [
-				"bash",
-				"read"
+				"id",
+				"title",
+				"level",
+				"reason"
+			]
+		},
+		"SentinelCommandRules": {
+			"type": "object",
+			"description": "The rules of the rule modes: the built-in ones with the operator's changes applied, and the operator's own. They say what counts as dangerous; which rule mode is on says what happens to a match. When the browser saves this back, only `id` and `enabled` of a built-in row are kept.",
+			"properties": {
+				"builtin": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelCommandRuleView"
+					}
+				},
+				"custom": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelCustomCommandRule"
+					}
+				}
+			},
+			"required": [
+				"builtin",
+				"custom"
+			]
+		},
+		"SentinelCommandRuleTestResult": {
+			"type": "object",
+			"description": "The rules a command matched. Empty means every rule mode would simply run it.",
+			"properties": {
+				"hits": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelCommandRuleHit"
+					}
+				}
+			},
+			"required": [
+				"hits"
+			]
+		},
+		"SentinelCommandRuleView": {
+			"type": "object",
+			"description": "One built-in rule as the settings page shows and edits it.",
+			"properties": {
+				"description": {
+					"type": "string",
+					"description": "One sentence on what it matches."
+				},
+				"enabled": {
+					"type": "boolean"
+				},
+				"id": {
+					"type": "string"
+				},
+				"level": {
+					"$ref": "#/$defs/SentinelRuleLevel"
+				},
+				"title": {
+					"type": "string",
+					"description": "What the rule is called, in the language of the console."
+				}
+			},
+			"required": [
+				"id",
+				"title",
+				"description",
+				"level",
+				"enabled"
 			]
 		},
 		"SentinelContainerNetwork": {
@@ -10368,6 +10633,39 @@
 			"enum": [
 				"host",
 				"bridge"
+			]
+		},
+		"SentinelCustomCommandRule": {
+			"type": "object",
+			"description": "A rule the operator wrote, compared with the command as it was written.",
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"id": {
+					"type": "string"
+				},
+				"level": {
+					"$ref": "#/$defs/SentinelRuleLevel"
+				},
+				"match": {
+					"$ref": "#/$defs/SentinelRuleMatch"
+				},
+				"pattern": {
+					"type": "string",
+					"description": "The text to compare, or the regular expression for `regex`."
+				},
+				"title": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"title",
+				"match",
+				"pattern",
+				"level",
+				"enabled"
 			]
 		},
 		"SentinelDoctrine": {
@@ -10396,7 +10694,7 @@
 				},
 				"text": {
 					"type": "string",
-					"description": "Prompt text merged into the commander's system prompt."
+					"description": "Prompt text merged into the coordinator's system prompt."
 				}
 			},
 			"required": [
@@ -10444,17 +10742,43 @@
 		},
 		"SentinelEngine": {
 			"type": "object",
-			"description": "An engineering run: a commander plus its targets, tasks, and report.",
+			"description": "An engineering run: Swarm team (new) or read-only legacy commander run.",
 			"properties": {
+				"architecture": {
+					"$ref": "#/$defs/SentinelEngineArchitecture",
+					"description": "Execution architecture: \"swarm\" for new runs, \"legacy\" for read-only historical runs."
+				},
+				"artifacts": {
+					"type": "array",
+					"description": "Swarm candidate artifacts; empty for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmArtifact"
+					}
+				},
+				"assignments": {
+					"type": "array",
+					"description": "Swarm assignments; empty for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmAssignment"
+					}
+				},
+				"brief": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Task description of a \"team\" run; null for an engagement."
+				},
 				"capabilities": {
 					"$ref": "#/$defs/SentinelEngineCapabilities",
-					"description": "What this run's worker sessions may mount. All three off is how every engine created before these switches behaved."
+					"description": "What this run's member sessions may mount."
 				},
 				"createdAt": {
 					"type": "number"
 				},
 				"doctrines": {
 					"type": "array",
+					"description": "Command doctrine ids; empty for a \"team\" run.",
 					"items": {
 						"type": "string"
 					}
@@ -10467,16 +10791,45 @@
 				},
 				"gateMode": {
 					"$ref": "#/$defs/SentinelEngineGateMode",
-					"description": "How this engine's worker commands are gated; see SentinelEngineGateMode."
+					"description": "How this engine's member commands are gated; see SentinelEngineGateMode."
+				},
+				"goal": {
+					"description": "Coordinator-only persistent Goal of a Swarm run; null before the coordinator extracts it, and always null for a legacy run.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelTeamGoal"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"id": {
 					"type": "string"
 				},
+				"kind": {
+					"$ref": "#/$defs/SentinelEngineKind",
+					"description": "Run kind: \"engagement\" is a penetration-testing run; \"team\" is a generic swarm team (蜂群)."
+				},
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
 				},
+				"members": {
+					"type": "array",
+					"description": "Swarm members; empty for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmMember"
+					}
+				},
 				"name": {
 					"type": "string"
+				},
+				"objects": {
+					"type": "array",
+					"description": "Swarm board objects; empty for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmObject"
+					}
 				},
 				"pauseNote": {
 					"type": [
@@ -10484,16 +10837,20 @@
 						"null"
 					]
 				},
+				"postCount": {
+					"type": "number",
+					"description": "Total blackboard posts recorded for this Swarm run."
+				},
 				"presetIds": {
 					"type": "array",
-					"description": "Preset agents the commander may dispatch with. Empty means no restriction: the brief lists every enabled preset. A non-empty list narrows the choice, and `dispatch_task` refuses a preset outside it.",
+					"description": "Preset agents the coordinator may assign to members. Empty means no restriction: the brief lists every enabled preset. A non-empty list narrows the choice, and member creation refuses a preset outside it.",
 					"items": {
 						"type": "string"
 					}
 				},
 				"presetOptional": {
 					"type": "boolean",
-					"description": "Whether a task may run without a preset, as the default agent. True is how every engine behaved before this switch existed, and it stays the default. False makes `dispatch_task` refuse a dispatch that names no preset, so every worker runs under an identity the operator allowed."
+					"description": "Whether a member may run without a preset, as the default agent."
 				},
 				"projectId": {
 					"type": "string"
@@ -10506,10 +10863,10 @@
 						"string",
 						"null"
 					],
-					"description": "Final report markdown, once the commander declared the engine done."
+					"description": "Final report markdown, once the coordinator declared the engine done."
 				},
 				"reportTemplate": {
-					"description": "The template the final report is written against, of either kind: it says whether the report is a Markdown document or a web page. Frozen when the engine was created or its template last changed; null only on a run that predates required templates, which cannot start until one is chosen.",
+					"description": "The template the final report is written against, of either kind: it says whether the report is a Markdown document or a web page. Frozen when the engine was created or its template last changed. Null on a \"team\" run with no template chosen (it then saves only a final conclusion and archives no report), and on an engagement that predates required templates, which cannot start until one is chosen.",
 					"anyOf": [
 						{
 							"anyOf": [
@@ -10556,6 +10913,13 @@
 						}
 					]
 				},
+				"reviews": {
+					"type": "array",
+					"description": "Swarm independent reviews; empty for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmReview"
+					}
+				},
 				"schedule": {
 					"description": "One-shot schedule; null for engines created with \"start now\".",
 					"anyOf": [
@@ -10572,7 +10936,7 @@
 						"number",
 						"null"
 					],
-					"description": "When the commander first started; null while the plan is still waiting."
+					"description": "When the coordinator first started; null while the plan is still waiting."
 				},
 				"status": {
 					"$ref": "#/$defs/SentinelEngineStatus"
@@ -10580,32 +10944,31 @@
 				"submissionSource": {
 					"type": "string"
 				},
-				"supervision": {
-					"description": "Supervision of this run: task-level observation of every worker session plus the cross-task observer. null means supervision is off, which is how every engine created before this switch behaved.",
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelEngineSupervision"
-						},
-						{
-							"type": "null"
-						}
-					]
-				},
 				"targets": {
 					"type": "array",
+					"description": "Engagement target list; empty for a \"team\" run.",
 					"items": {
 						"$ref": "#/$defs/SentinelEngineTarget"
 					}
 				},
 				"tasks": {
 					"type": "array",
+					"description": "Legacy tasks, populated only for read-only historical runs; empty for Swarm runs.",
 					"items": {
 						"$ref": "#/$defs/SentinelEngineTask"
 					}
+				},
+				"verifiersEnabled": {
+					"type": "boolean",
+					"description": "Whether this run may use independent verifier members and reviews. Defaults true when omitted."
 				}
 			},
 			"required": [
 				"id",
+				"architecture",
+				"kind",
+				"brief",
+				"goal",
 				"projectId",
 				"projectName",
 				"name",
@@ -10618,14 +10981,26 @@
 				"limits",
 				"gateMode",
 				"capabilities",
-				"supervision",
 				"createdAt",
 				"startedAt",
 				"endedAt",
 				"schedule",
 				"report",
 				"reportVersions",
+				"members",
+				"objects",
+				"assignments",
+				"artifacts",
+				"reviews",
+				"postCount",
 				"tasks"
+			]
+		},
+		"SentinelEngineArchitecture": {
+			"description": "Execution architecture of a stored engineering run. Legacy runs are read-only history.",
+			"enum": [
+				"legacy",
+				"swarm"
 			]
 		},
 		"SentinelEngineCapabilities": {
@@ -10643,33 +11018,52 @@
 				"ios": {
 					"type": "boolean",
 					"description": "Worker sessions mount the iOS toolset; independent of Android."
+				},
+				"localBoard": {
+					"type": "boolean",
+					"description": "Private per-executor local blackboard (local_board tool + digest + mirror). Defaults true."
 				}
 			},
 			"required": [
 				"droid",
 				"ios",
-				"credentials"
+				"credentials",
+				"localBoard"
 			]
 		},
 		"SentinelEngineCreateInput": {
 			"type": "object",
 			"description": "Operator input when creating an engineering run.",
 			"properties": {
+				"brief": {
+					"type": "string",
+					"description": "Task description for a \"team\" run: required and non-empty when `kind` is \"team\", ignored for an engagement."
+				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's worker sessions may mount; every omitted switch is off, which is how engines predating these switches ran."
+					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"doctrines": {
 					"type": "array",
+					"description": "Required for an engagement (at least one); ignored for a team.",
 					"items": {
 						"type": "string"
 					}
 				},
 				"gateMode": {
-					"description": "Defaults to `auto` when omitted, which is what engines predating it used.",
+					"description": "Defaults to `auto` when omitted.",
 					"enum": [
 						"auto",
+						"rule-block",
+						"rule-ai",
 						"ai"
+					]
+				},
+				"kind": {
+					"description": "Run kind; omitted means \"engagement\". A \"team\" run is a generic swarm team (蜂群).",
+					"enum": [
+						"engagement",
+						"team"
 					]
 				},
 				"limits": {
@@ -10680,56 +11074,51 @@
 				},
 				"presetIds": {
 					"type": "array",
-					"description": "Preset agents the commander may use; empty or omitted means no restriction.",
+					"description": "Preset agents the coordinator may assign; empty or omitted means no restriction.",
 					"items": {
 						"type": "string"
 					}
 				},
 				"presetOptional": {
 					"type": "boolean",
-					"description": "Whether a task may run without a preset; omitted means it may."
-				},
-				"recordWorkLinks": {
-					"type": "boolean",
-					"description": "Opt in to recording this engineering run's work links; off when omitted."
+					"description": "Whether a member may run without a preset; omitted means it may."
 				},
 				"reportTemplateId": {
 					"type": "string",
-					"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required: no template is taken by default."
+					"description": "Names the template the final report is written against, of either kind; its kind is what the report is. Required for an engagement (no template is taken by default); optional for a team — omitted means the team only saves a final conclusion and archives no report."
 				},
 				"schedule": {
 					"$ref": "#/$defs/SentinelEngineScheduleInput",
 					"description": "When set, the engine is saved as scheduled instead of starting immediately."
 				},
-				"supervision": {
-					"description": "Supervision for this run, chosen while it is created. Omitted or null leaves it off; the run's page can turn it on or change it at any time.",
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelEngineSupervision"
-						},
-						{
-							"type": "null"
-						}
-					]
-				},
 				"targets": {
 					"type": "string",
-					"description": "One target per line, `target [note]`; blank lines dropped."
+					"description": "One target per line, `target [note]`; blank lines dropped. Required for an engagement, ignored for a team."
+				},
+				"verifiersEnabled": {
+					"type": "boolean",
+					"description": "Whether this run may use independent verifiers and reviews; omitted means enabled."
 				}
 			},
 			"required": [
-				"reportTemplateId",
 				"name",
-				"targets",
-				"doctrines",
 				"limits"
 			]
 		},
 		"SentinelEngineGateMode": {
-			"description": "How an engine's workers get their commands approved. Engineering mode is unattended, so `review` is not offered: a worker would park on an approval queue nobody is watching. `ai` routes every worker command through the gatekeeper instead.",
+			"description": "How an engine's workers get their commands approved. Engineering mode is unattended, so `review` is not offered: a worker would park on an approval queue nobody is watching. `ai` routes every worker command through the gatekeeper instead. The two rule modes apply the dangerous-command rules to a worker's command; a match that would need the operator (no judge answered under `rule-ai`) blocks there, for the same reason `review` is absent, so `rule-ask` is not offered.",
 			"enum": [
 				"auto",
+				"rule-block",
+				"rule-ai",
 				"ai"
+			]
+		},
+		"SentinelEngineKind": {
+			"description": "What an execution is: a penetration-testing engagement (工程) bound to targets, doctrines and a report, or a generic multi-agent team (蜂群) driven by a task brief with an optional report.",
+			"enum": [
+				"engagement",
+				"team"
 			]
 		},
 		"SentinelEngineLimits": {
@@ -10908,260 +11297,6 @@
 				"running",
 				"paused",
 				"stopped"
-			]
-		},
-		"SentinelEngineSupervision": {
-			"type": "object",
-			"description": "Supervision settings of one engineering run. Turning it on arms task-level supervision for every worker session of the engine — running ones included — and starts the cross-task observer. Task sessions are unattended, so the delivery default is `auto`.",
-			"properties": {
-				"delivery": {
-					"$ref": "#/$defs/SentinelSupervisorDelivery"
-				},
-				"enabled": {
-					"type": "boolean"
-				},
-				"mode": {
-					"$ref": "#/$defs/SentinelSupervisorMode"
-				},
-				"note": {
-					"type": "string",
-					"description": "Operator note, capped at 200 characters."
-				},
-				"strategies": {
-					"type": "array",
-					"description": "Strategies applied to every task session and to the cross-task observer.",
-					"items": {
-						"$ref": "#/$defs/SentinelSupervisorStrategyRef"
-					}
-				}
-			},
-			"required": [
-				"enabled",
-				"mode",
-				"delivery",
-				"strategies",
-				"note"
-			]
-		},
-		"SentinelEngineSupervisionAdvice": {
-			"type": "object",
-			"properties": {
-				"at": {
-					"type": "number"
-				},
-				"engineId": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				},
-				"kind": {
-					"$ref": "#/$defs/SentinelEngineSupervisionKind"
-				},
-				"sentAt": {
-					"type": [
-						"number",
-						"null"
-					]
-				},
-				"status": {
-					"$ref": "#/$defs/SentinelSupervisorAdviceStatus"
-				},
-				"target": {
-					"$ref": "#/$defs/SentinelEngineSupervisionTarget"
-				},
-				"taskId": {
-					"type": [
-						"string",
-						"null"
-					],
-					"description": "The task the advice is about; null for the commander."
-				},
-				"text": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"id",
-				"engineId",
-				"at",
-				"target",
-				"taskId",
-				"kind",
-				"text",
-				"status",
-				"sentAt"
-			]
-		},
-		"SentinelEngineSupervisionKind": {
-			"description": "Why the observer spoke up.",
-			"enum": [
-				"other",
-				"duplicate",
-				"off-track",
-				"rethink",
-				"wrap-up"
-			]
-		},
-		"SentinelEngineSupervisionState": {
-			"type": "object",
-			"description": "What the cross-task observer concluded about the whole run.",
-			"properties": {
-				"duplicateWork": {
-					"type": "array",
-					"description": "Work the observer believes is being repeated across tasks.",
-					"items": {
-						"type": "string"
-					}
-				},
-				"findings": {
-					"type": "array",
-					"description": "Cross-task observations, e.g. two tasks testing the same endpoint.",
-					"items": {
-						"type": "string"
-					}
-				},
-				"nextActions": {
-					"type": "array",
-					"description": "What the commander should consider next.",
-					"items": {
-						"type": "string"
-					}
-				},
-				"progress": {
-					"$ref": "#/$defs/SentinelSupervisorProgress"
-				},
-				"summary": {
-					"type": "string",
-					"description": "One sentence on how the run as a whole is going."
-				}
-			},
-			"required": [
-				"progress",
-				"summary",
-				"findings",
-				"duplicateWork",
-				"nextActions"
-			]
-		},
-		"SentinelEngineSupervisionStatus": {
-			"enum": [
-				"error",
-				"idle",
-				"running"
-			]
-		},
-		"SentinelEngineSupervisionTarget": {
-			"description": "Who an engine-level piece of advice is for.",
-			"enum": [
-				"commander",
-				"task"
-			]
-		},
-		"SentinelEngineSupervisionView": {
-			"type": "object",
-			"description": "Live view of one engine's supervision, pushed on every change.",
-			"properties": {
-				"advice": {
-					"type": "array",
-					"description": "Newest first, bounded.",
-					"items": {
-						"$ref": "#/$defs/SentinelEngineSupervisionAdvice"
-					}
-				},
-				"analysisCount": {
-					"type": "number"
-				},
-				"budget": {
-					"type": "object",
-					"description": "Analyses spent in the current hour, against the hourly limit.",
-					"properties": {
-						"limit": {
-							"type": "number"
-						},
-						"used": {
-							"type": "number"
-						}
-					},
-					"required": [
-						"used",
-						"limit"
-					]
-				},
-				"delivery": {
-					"$ref": "#/$defs/SentinelSupervisorDelivery"
-				},
-				"enabled": {
-					"type": "boolean"
-				},
-				"engineId": {
-					"type": "string"
-				},
-				"lastAnalysisAt": {
-					"type": [
-						"number",
-						"null"
-					]
-				},
-				"lastError": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"mode": {
-					"$ref": "#/$defs/SentinelSupervisorMode"
-				},
-				"model": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelResolvedModelView"
-						},
-						{
-							"type": "null"
-						}
-					]
-				},
-				"note": {
-					"type": "string"
-				},
-				"running": {
-					"type": "boolean",
-					"description": "An analysis is in flight."
-				},
-				"state": {
-					"$ref": "#/$defs/SentinelEngineSupervisionState"
-				},
-				"status": {
-					"$ref": "#/$defs/SentinelEngineSupervisionStatus"
-				},
-				"strategies": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/SentinelSupervisorStrategyRef"
-					}
-				},
-				"usage": {
-					"$ref": "#/$defs/SentinelSupervisorUsage"
-				}
-			},
-			"required": [
-				"engineId",
-				"enabled",
-				"mode",
-				"delivery",
-				"strategies",
-				"note",
-				"status",
-				"running",
-				"lastAnalysisAt",
-				"analysisCount",
-				"usage",
-				"state",
-				"advice",
-				"lastError",
-				"budget",
-				"model"
 			]
 		},
 		"SentinelEngineTarget": {
@@ -11449,9 +11584,107 @@
 				"proxies"
 			]
 		},
+		"SentinelExecutorInfo": {
+			"type": "object",
+			"description": "One executor: either a Docker environment (work container + gateway sidecar) shared by one or more projects, or the built-in host executor. The local executor has no container, proxy, gateway, or security monitoring.",
+			"properties": {
+				"auto": {
+					"type": "boolean",
+					"description": "Created together with its only project; removed with it."
+				},
+				"container": {
+					"type": "string"
+				},
+				"egressIp": {
+					"description": "Last successful exit-IP probe of the executor; the local result lives in console memory.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ProjectEgressIp"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"gateway": {
+					"type": "boolean",
+					"description": "Persistent isolated gateway."
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelExecutorKind"
+				},
+				"manualStop": {
+					"type": "boolean",
+					"description": "The operator stopped this executor container on purpose."
+				},
+				"name": {
+					"type": "string"
+				},
+				"projectCount": {
+					"type": "number",
+					"description": "How many projects are linked to this executor."
+				},
+				"projectNames": {
+					"type": "array",
+					"description": "Display names of the linked projects, for the executor row.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"proxyId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Proxy profile: absent follows the default, null means none."
+				},
+				"proxyName": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"proxyNode": {
+					"type": "string"
+				},
+				"proxyNodeName": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"state": {
+					"enum": [
+						"running",
+						"missing",
+						"stopped"
+					]
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"kind",
+				"container",
+				"state",
+				"manualStop",
+				"projectCount",
+				"projectNames"
+			]
+		},
+		"SentinelExecutorKind": {
+			"description": "How a project's tools run: in a Docker container or directly on this host.",
+			"enum": [
+				"local",
+				"container"
+			]
+		},
 		"SentinelFileEntry": {
 			"type": "object",
-			"description": "One directory entry in the container work directory.",
+			"description": "One directory entry in the project work directory.",
 			"properties": {
 				"type": {
 					"enum": [
@@ -11468,7 +11701,7 @@
 				},
 				"path": {
 					"type": "string",
-					"description": "Absolute path inside the container."
+					"description": "Absolute path in the project's file namespace (`/work/...`)."
 				},
 				"size": {
 					"type": "number"
@@ -11622,7 +11855,7 @@
 				},
 				"source": {
 					"type": "string",
-					"description": "Which agent issued it: 主代理 / 子代理 / 工程任务「X」."
+					"description": "Which agent issued it: 主代理 / 子代理 / 工程成员「X」 (工程任务「X」 on records from before Swarm)."
 				},
 				"tool": {
 					"type": "string"
@@ -11770,6 +12003,9 @@
 					"description": "The active session's own choice; null means it follows the global default.",
 					"enum": [
 						"auto",
+						"rule-block",
+						"rule-ai",
+						"rule-ask",
 						"review",
 						"ai",
 						null
@@ -11860,6 +12096,10 @@
 					],
 					"description": "When the judge last answered at all, block included."
 				},
+				"ruleBlocks": {
+					"type": "number",
+					"description": "Blocks written by a rule in rule mode. They are filed under `auto` with a block verdict, so they count in `byApproval.auto` and `byDecision.block` without being an allow or a person's rejection."
+				},
 				"total": {
 					"type": "number"
 				},
@@ -11877,6 +12117,7 @@
 				"totalTokens",
 				"last24h",
 				"failures",
+				"ruleBlocks",
 				"lastFailureAt",
 				"lastSuccessAt",
 				"lastError"
@@ -12561,9 +12802,11 @@
 			]
 		},
 		"SentinelMode": {
-			"description": "Who decides whether a bash command may run. `review` asks the operator, `ai` asks the gatekeeper model, `auto` runs it. `ai` is not a weaker `auto`: a judgment that fails is allowed through (so a dead endpoint cannot stall an unattended run), but a missing endpoint refuses the mode outright rather than silently degrading.",
 			"enum": [
 				"auto",
+				"rule-block",
+				"rule-ai",
+				"rule-ask",
 				"review",
 				"ai"
 			]
@@ -12994,6 +13237,16 @@
 								}
 							]
 						},
+						"executor": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SentinelResolvedModelView"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
 						"guard": {
 							"anyOf": [
 								{
@@ -13054,6 +13307,16 @@
 								}
 							]
 						},
+						"verifier": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SentinelResolvedModelView"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
 						"workprocess": {
 							"anyOf": [
 								{
@@ -13071,6 +13334,8 @@
 						"reviewer",
 						"supervisor",
 						"commander",
+						"executor",
+						"verifier",
 						"monitor",
 						"workprocess",
 						"guard"
@@ -13083,6 +13348,9 @@
 					"type": "object",
 					"properties": {
 						"commander": {
+							"type": "string"
+						},
+						"executor": {
 							"type": "string"
 						},
 						"guard": {
@@ -13106,6 +13374,9 @@
 						"supervisor": {
 							"type": "string"
 						},
+						"verifier": {
+							"type": "string"
+						},
 						"workprocess": {
 							"type": "string"
 						}
@@ -13116,6 +13387,8 @@
 						"reviewer",
 						"supervisor",
 						"commander",
+						"executor",
+						"verifier",
 						"monitor",
 						"workprocess",
 						"guard"
@@ -13145,17 +13418,18 @@
 			"description": "The jobs a model can be assigned to.",
 			"enum": [
 				"main",
-				"commander",
+				"verifier",
 				"judge",
 				"reviewer",
 				"supervisor",
+				"commander",
+				"executor",
 				"monitor",
 				"workprocess",
 				"guard"
 			]
 		},
 		"SentinelNotifyChannel": {
-			"description": "Notification settings shared by the server and browser. Groups apply globally.",
 			"enum": [
 				"dingtalk",
 				"feishu",
@@ -13235,6 +13509,13 @@
 					"items": {
 						"$ref": "#/$defs/SentinelNotifyTarget"
 					}
+				},
+				"vulnSeverities": {
+					"type": "array",
+					"description": "Which levels of a reviewed finding the group is told about, highest first. Matched against the final rating; read only while `kinds.vulns` is on, and empty means no finding notification.",
+					"items": {
+						"$ref": "#/$defs/SentinelVulnSeverity"
+					}
 				}
 			},
 			"required": [
@@ -13242,6 +13523,7 @@
 				"name",
 				"enabled",
 				"kinds",
+				"vulnSeverities",
 				"targets"
 			]
 		},
@@ -13398,9 +13680,6 @@
 			"type": "object",
 			"description": "One-click permission bundles offered above the switches.",
 			"properties": {
-				"commander": {
-					"$ref": "#/$defs/SentinelCommanderPermissionSet"
-				},
 				"hint": {
 					"type": "string"
 				},
@@ -13422,16 +13701,12 @@
 				"label",
 				"hint",
 				"main",
-				"subagent",
-				"commander"
+				"subagent"
 			]
 		},
 		"SentinelPermissionsConfig": {
 			"type": "object",
 			"properties": {
-				"commander": {
-					"$ref": "#/$defs/SentinelCommanderPermissionSet"
-				},
 				"main": {
 					"$ref": "#/$defs/SentinelPermissionSet"
 				},
@@ -13450,7 +13725,6 @@
 			"required": [
 				"main",
 				"subagent",
-				"commander",
 				"subagentMaxTurns",
 				"plugins"
 			]
@@ -13533,6 +13807,184 @@
 				"asset_library_write",
 				"asset_library_read",
 				"mitm_read"
+			]
+		},
+		"SentinelPlaybookMatch": {
+			"type": "object",
+			"description": "When a playbook is brought in. Every line of `all` must appear in the text of a tool call, and at least one line of `any` when `any` is not empty. A line is a keyword (not case-sensitive), `@` plus the name of a built-in signal, or `re:` plus a regular expression.",
+			"properties": {
+				"all": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"any": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"all",
+				"any"
+			]
+		},
+		"SentinelPlaybookSave": {
+			"type": "object",
+			"description": "What the settings page sends to create a card, or to update the one with `id`.",
+			"properties": {
+				"enabled": {
+					"type": "boolean",
+					"description": "Defaults to true on create, and to the stored value on update."
+				},
+				"id": {
+					"type": "string"
+				},
+				"match": {
+					"$ref": "#/$defs/SentinelPlaybookMatch"
+				},
+				"name": {
+					"type": "string"
+				},
+				"summary": {
+					"type": "string"
+				},
+				"tags": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"text": {
+					"type": "string"
+				},
+				"when": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"name",
+				"when",
+				"match",
+				"summary",
+				"text"
+			]
+		},
+		"SentinelPlaybookSignal": {
+			"type": "object",
+			"description": "A built-in signal a trigger names with `@`. The patterns stay in the console; only names and labels are sent.",
+			"properties": {
+				"label": {
+					"type": "string",
+					"description": "What it recognises, in the console's language."
+				},
+				"name": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"name",
+				"label"
+			]
+		},
+		"SentinelPlaybookTestHit": {
+			"type": "object",
+			"description": "One card a piece of text matched in the settings page's try-out box.",
+			"properties": {
+				"evidence": {
+					"type": "string",
+					"description": "The text around the first condition that matched, so the operator sees why."
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"evidence"
+			]
+		},
+		"SentinelPlaybookTestResult": {
+			"type": "object",
+			"properties": {
+				"hits": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelPlaybookTestHit"
+					}
+				}
+			},
+			"required": [
+				"hits"
+			]
+		},
+		"SentinelPlaybookView": {
+			"type": "object",
+			"description": "A card with its body, as the settings page edits it.",
+			"properties": {
+				"builtin": {
+					"type": "boolean"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"enabled": {
+					"type": "boolean",
+					"description": "A disabled card is neither hinted nor returned by `playbook_read`."
+				},
+				"id": {
+					"type": "string"
+				},
+				"match": {
+					"$ref": "#/$defs/SentinelPlaybookMatch"
+				},
+				"name": {
+					"type": "string"
+				},
+				"summary": {
+					"type": "string",
+					"description": "What a hint carries: a few hundred characters at most."
+				},
+				"tags": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"text": {
+					"type": "string"
+				},
+				"textMissing": {
+					"type": "boolean",
+					"description": "The body file is gone; the card can still be edited and will write a new one."
+				},
+				"updatedAt": {
+					"type": "number"
+				},
+				"when": {
+					"type": "string",
+					"description": "One line on when the playbook applies; the supervisor reads it to judge relevance."
+				}
+			},
+			"required": [
+				"text",
+				"textMissing",
+				"id",
+				"name",
+				"when",
+				"tags",
+				"match",
+				"summary",
+				"builtin",
+				"enabled",
+				"createdAt",
+				"updatedAt"
 			]
 		},
 		"SentinelPluginArtifact": {
@@ -14531,8 +14983,31 @@
 					],
 					"description": "Docker container executing this project's tools."
 				},
+				"containerRoot": {
+					"type": "string",
+					"description": "Project directory inside the executor container (`/work/<hash>`); absent when it is `/work`."
+				},
 				"cwd": {
 					"type": "string"
+				},
+				"executorId": {
+					"type": "string",
+					"description": "Executor (Docker environment) linked to this project."
+				},
+				"executorKind": {
+					"description": "How the linked executor runs commands; older payloads omit it.",
+					"enum": [
+						"local",
+						"container"
+					]
+				},
+				"executorName": {
+					"type": "string",
+					"description": "Executor display name, for the project row."
+				},
+				"executorProjectCount": {
+					"type": "number",
+					"description": "How many projects share the linked executor."
 				},
 				"gateCount": {
 					"type": "number",
@@ -14941,6 +15416,23 @@
 				"entryName",
 				"modelId",
 				"followedMain"
+			]
+		},
+		"SentinelRuleLevel": {
+			"description": "How dangerous a rule's command is. Among the rules a command matched, the one with the highest level is named to the model and the operator.",
+			"enum": [
+				"high",
+				"medium",
+				"critical"
+			]
+		},
+		"SentinelRuleMatch": {
+			"description": "How a custom rule compares itself with the command text.",
+			"enum": [
+				"regex",
+				"prefix",
+				"exact",
+				"suffix"
 			]
 		},
 		"SentinelSessionEngineRef": {
@@ -15425,7 +15917,7 @@
 		},
 		"SentinelSupervisorAdvice": {
 			"type": "object",
-			"description": "One intervention record, whether auto-sent or awaiting operator confirmation.",
+			"description": "One intervention record, whether auto-sent or awaiting operator confirmation. A knowledge hint is an advice record too; only a hint carries `playbooks`.",
 			"properties": {
 				"at": {
 					"type": "number"
@@ -15438,6 +15930,12 @@
 				},
 				"id": {
 					"type": "string"
+				},
+				"playbooks": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSupervisorAdvicePlaybook"
+					}
 				},
 				"sentAt": {
 					"type": [
@@ -15494,6 +15992,22 @@
 				"reason",
 				"doNotRepeat",
 				"nextActions"
+			]
+		},
+		"SentinelSupervisorAdvicePlaybook": {
+			"type": "object",
+			"description": "The playbook card a knowledge hint names.",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"name"
 			]
 		},
 		"SentinelSupervisorAdviceStatus": {
@@ -15843,14 +16357,6 @@
 					"type": "boolean",
 					"description": "Master switch; the per-conversation arm remains the actual gate."
 				},
-				"engineAnalysesPerHour": {
-					"type": "number",
-					"description": "Cross-task analyses one engine may spend per hour."
-				},
-				"engineTaskEpisodesPerHour": {
-					"type": "number",
-					"description": "Task-level analyses one engine may spend per hour, across all of its workers. Reaching it downgrades the rest of the hour to observation."
-				},
 				"errorStreak": {
 					"type": "number"
 				},
@@ -15876,8 +16382,6 @@
 				"longToolCallMs",
 				"timeoutMs",
 				"redactSecrets",
-				"engineTaskEpisodesPerHour",
-				"engineAnalysesPerHour",
 				"defaultStrategy",
 				"customStrategies",
 				"defaultCustomStrategyId"
@@ -16012,6 +16516,20 @@
 				},
 				"intent": {
 					"type": "string"
+				},
+				"knowledge": {
+					"type": "array",
+					"description": "The offered cards the supervisor judged relevant to what the agent is doing.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"knowledgeCandidates": {
+					"type": "array",
+					"description": "The playbook cards this episode offered the supervisor; absent on episodes older than playbooks.",
+					"items": {
+						"type": "string"
+					}
 				},
 				"model": {
 					"type": [
@@ -16289,7 +16807,8 @@
 				"batch",
 				"duplicate",
 				"error-streak",
-				"long-call"
+				"long-call",
+				"knowledge-cue"
 			]
 		},
 		"SentinelSupervisorUsage": {
@@ -16501,9 +17020,1146 @@
 				"logs"
 			]
 		},
+		"SentinelSwarmArtifact": {
+			"type": "object",
+			"description": "One versioned candidate deliverable submitted by an executor.",
+			"properties": {
+				"assignmentId": {
+					"type": "string"
+				},
+				"authorMemberId": {
+					"type": "string"
+				},
+				"authorName": {
+					"type": "string"
+				},
+				"conclusion": {
+					"type": "string"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"evidenceRefs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelSwarmArtifactKind",
+					"description": "Conclusion kind chosen when the version is submitted; immutable afterwards."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmArtifactStatus"
+				},
+				"summary": {
+					"type": "string"
+				},
+				"version": {
+					"type": "number",
+					"description": "1-based version within the assignment; new versions supersede older ones."
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"assignmentId",
+				"version",
+				"kind",
+				"authorMemberId",
+				"authorName",
+				"summary",
+				"conclusion",
+				"evidenceRefs",
+				"status",
+				"createdAt"
+			]
+		},
+		"SentinelSwarmArtifactKind": {
+			"description": "What a conclusion states: general/unclassified, finding, profile, or record.",
+			"enum": [
+				"profile",
+				"record",
+				"general",
+				"finding"
+			]
+		},
+		"SentinelSwarmArtifactStatus": {
+			"description": "Verification status of one versioned candidate artifact.",
+			"enum": [
+				"submitted",
+				"approved",
+				"rework_required",
+				"insufficient_evidence",
+				"superseded"
+			]
+		},
+		"SentinelSwarmAssetOutput": {
+			"type": "object",
+			"description": "One asset a Swarm run's members reported or tested, with the members it is credited to.",
+			"properties": {
+				"asset": {
+					"$ref": "#/$defs/SentinelAssetSummary"
+				},
+				"memberIds": {
+					"type": "array",
+					"description": "Member ids: the reporter when this run first reported it, plus members whose timeline records name them.",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"asset",
+				"memberIds"
+			]
+		},
+		"SentinelSwarmAssignment": {
+			"type": "object",
+			"description": "Public work assignment issued by the coordinator.",
+			"properties": {
+				"createdAt": {
+					"type": "number"
+				},
+				"criteria": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"type": "string",
+					"description": "Open vocabulary, e.g. general, test, audit, check, incident, remediate, model."
+				},
+				"latestArtifactId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"latestReviewId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"objectId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Object this assignment belongs to; null means global work."
+				},
+				"objective": {
+					"type": "string"
+				},
+				"ownerMemberId": {
+					"type": "string"
+				},
+				"ownerName": {
+					"type": "string"
+				},
+				"requiresReview": {
+					"type": "boolean",
+					"description": "Whether an independent verifier review is required before finishing the engine."
+				},
+				"scopeRules": {
+					"type": "string",
+					"description": "Scope constraints, forbidden operations, and resource ownership notes."
+				},
+				"seq": {
+					"type": "number"
+				},
+				"sourceArtifactId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Artifact version this assignment was derived from; immutable after creation."
+				},
+				"sourceReviewId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Review this assignment was derived from; immutable after creation."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmAssignmentStatus"
+				},
+				"target": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"title": {
+					"type": "string"
+				},
+				"updatedAt": {
+					"type": "number"
+				},
+				"verifierMemberId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"verifierName": {
+					"type": [
+						"string",
+						"null"
+					]
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"seq",
+				"title",
+				"objective",
+				"target",
+				"objectId",
+				"kind",
+				"ownerMemberId",
+				"ownerName",
+				"verifierMemberId",
+				"verifierName",
+				"scopeRules",
+				"criteria",
+				"requiresReview",
+				"sourceArtifactId",
+				"sourceReviewId",
+				"status",
+				"latestArtifactId",
+				"latestReviewId",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmAssignmentStatus": {
+			"description": "Lifecycle status of a coordinator assignment.",
+			"enum": [
+				"in_progress",
+				"cancelled",
+				"submitted",
+				"assigned",
+				"in_review",
+				"approved",
+				"rework_required",
+				"insufficient_evidence"
+			]
+		},
+		"SentinelSwarmAuthorRole": {
+			"description": "Author role of a blackboard post.",
+			"enum": [
+				"system",
+				"operator",
+				"verifier",
+				"executor",
+				"coordinator"
+			]
+		},
+		"SentinelSwarmBoardSnapshot": {
+			"type": "object",
+			"description": "Full blackboard state loaded when opening a Swarm engineering run.",
+			"properties": {
+				"assets": {
+					"type": "array",
+					"description": "Assets this run's members reported or tested, with their member attribution.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmAssetOutput"
+					}
+				},
+				"deliveries": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmDelivery"
+					}
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"locks": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmResourceLock"
+					}
+				},
+				"posts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmPost"
+					}
+				},
+				"vulns": {
+					"type": "array",
+					"description": "Findings this run's members submitted to the vulnerability hub; recycled records are excluded.",
+					"items": {
+						"$ref": "#/$defs/SentinelVulnSummary"
+					}
+				}
+			},
+			"required": [
+				"engineId",
+				"posts",
+				"deliveries",
+				"locks",
+				"vulns",
+				"assets"
+			]
+		},
+		"SentinelSwarmDelivery": {
+			"type": "object",
+			"description": "Notification record linking one board post to one notified member.",
+			"properties": {
+				"ackedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"deliveredAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"postId": {
+					"type": "string"
+				},
+				"postSeq": {
+					"type": "number"
+				},
+				"recipientMemberId": {
+					"type": "string"
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmDeliveryStatus"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"postId",
+				"postSeq",
+				"recipientMemberId",
+				"status",
+				"createdAt",
+				"deliveredAt",
+				"ackedAt"
+			]
+		},
+		"SentinelSwarmDeliveryStatus": {
+			"description": "Processing state of one board notification delivered to one member.",
+			"enum": [
+				"pending",
+				"skipped",
+				"delivered",
+				"acked"
+			]
+		},
+		"SentinelSwarmEvidenceRef": {
+			"type": "object",
+			"description": "Structured reference from a blackboard post or artifact to raw evidence.",
+			"properties": {
+				"kind": {
+					"enum": [
+						"url",
+						"other",
+						"file",
+						"command",
+						"session",
+						"vuln",
+						"asset"
+					]
+				},
+				"label": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "string",
+					"description": "Path, vulnerability label, asset id, command excerpt, or URL."
+				}
+			},
+			"required": [
+				"kind",
+				"ref"
+			]
+		},
+		"SentinelSwarmLocalBoard": {
+			"type": "object",
+			"description": "An executor's private local blackboard for one assignment. Isolated from the shared blackboard: never broadcast, never wakes members, and only readable by the owning executor and its local sub-agents.",
+			"properties": {
+				"assignmentId": {
+					"type": "string"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"deadEnds": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmLocalBoardItem"
+					}
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"facts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmLocalBoardItem"
+					}
+				},
+				"goal": {
+					"type": "string"
+				},
+				"hints": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmLocalBoardItem"
+					}
+				},
+				"intents": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmLocalBoardItem"
+					}
+				},
+				"memberId": {
+					"type": "string"
+				},
+				"origin": {
+					"type": "string"
+				},
+				"revision": {
+					"type": "number"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"engineId",
+				"memberId",
+				"assignmentId",
+				"goal",
+				"origin",
+				"facts",
+				"intents",
+				"deadEnds",
+				"hints",
+				"revision",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmLocalBoardItem": {
+			"type": "object",
+			"description": "One keyed entry on a private local blackboard.",
+			"properties": {
+				"content": {
+					"type": "string"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"key": {
+					"type": "string"
+				},
+				"requires": {
+					"type": "array",
+					"description": "Intent only: fact keys this intent waits on (max 8, normalized). Omitted reads as empty.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"source": {
+					"description": "Provenance: manual (omitted), auto-captured by the engine, or fork (inherited via fork or owner transfer).",
+					"enum": [
+						"auto",
+						"fork",
+						"manual"
+					]
+				},
+				"status": {
+					"description": "Intent only: `blocked` waits on the facts named in `requires`; omitted reads as `open`.",
+					"enum": [
+						"open",
+						"blocked"
+					]
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"key",
+				"content",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmMember": {
+			"type": "object",
+			"description": "One named persistent member of a Swarm engineering run.",
+			"properties": {
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"groupName": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Optional group handle (for"
+				},
+				"handle": {
+					"type": "string",
+					"description": "Case-insensitive normalized mention handle, unique inside the engine."
+				},
+				"id": {
+					"type": "string"
+				},
+				"lastPostSeq": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "Short preview of this member's latest board post."
+				},
+				"name": {
+					"type": "string",
+					"description": "Display name shown on the board and in"
+				},
+				"presetId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"presetName": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"removedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"role": {
+					"$ref": "#/$defs/SentinelSwarmMemberRole"
+				},
+				"sessionId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Persistent pi session id, created on first start and reused across wakes."
+				},
+				"stateDetail": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"stateReason": {
+					"$ref": "#/$defs/SentinelSwarmMemberStateReason"
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmMemberStatus"
+				},
+				"updatedAt": {
+					"type": "number"
+				},
+				"usage": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelGoalUsage"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"vulns": {
+					"type": "number",
+					"description": "Findings submitted to the vulnerability hub by this member."
+				},
+				"workspace": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Optional isolated workspace subdirectory under the project work dir."
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"role",
+				"name",
+				"handle",
+				"groupName",
+				"presetId",
+				"presetName",
+				"workspace",
+				"sessionId",
+				"status",
+				"stateReason",
+				"stateDetail",
+				"lastPostSeq",
+				"usage",
+				"vulns",
+				"createdAt",
+				"updatedAt",
+				"removedAt"
+			]
+		},
+		"SentinelSwarmMemberRole": {
+			"description": "Role of a named member inside a Swarm engineering team.",
+			"enum": [
+				"verifier",
+				"executor",
+				"coordinator"
+			]
+		},
+		"SentinelSwarmMemberStateReason": {
+			"description": "Internal runtime reason explaining why a member is working, waiting, or stopped.",
+			"enum": [
+				"removed",
+				"idle",
+				"working",
+				"paused",
+				"stopped",
+				"queued_slot",
+				"model_error",
+				"quota_error",
+				"budget_exhausted"
+			]
+		},
+		"SentinelSwarmMemberStatus": {
+			"description": "External lifecycle state of a Swarm member.",
+			"enum": [
+				"removed",
+				"working",
+				"waiting"
+			]
+		},
+		"SentinelSwarmMention": {
+			"type": "object",
+			"description": "One resolved",
+			"properties": {
+				"kind": {
+					"$ref": "#/$defs/SentinelSwarmMentionKind"
+				},
+				"memberIds": {
+					"type": "array",
+					"description": "Member ids active at send time that this mention resolved to.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"raw": {
+					"type": "string",
+					"description": "Original token, e.g. \"@recon\" or \"@all\"."
+				},
+				"target": {
+					"type": "string",
+					"description": "Normalized handle or \"all\"."
+				}
+			},
+			"required": [
+				"raw",
+				"kind",
+				"target",
+				"memberIds"
+			]
+		},
+		"SentinelSwarmMentionKind": {
+			"description": "Target type of an",
+			"enum": [
+				"all",
+				"group",
+				"member"
+			]
+		},
+		"SentinelSwarmObject": {
+			"type": "object",
+			"description": "Something the run works on: a host, service, repository, document, account, process, dataset, or any other operator-defined object. `kind` is an open vocabulary; `general` means not classified. Objects carry no lifecycle state and are never deleted automatically.",
+			"properties": {
+				"assetId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Optional loose reference to an asset-library entry id; no fields are copied."
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"type": "string",
+					"description": "Open vocabulary, e.g. general, host, service, repository, document, account."
+				},
+				"label": {
+					"type": "string"
+				},
+				"note": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"ref": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Optional identifier or location, such as an IP, URL, or repository path."
+				},
+				"source": {
+					"$ref": "#/$defs/SentinelSwarmObjectSource"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"kind",
+				"label",
+				"ref",
+				"note",
+				"assetId",
+				"source",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmObjectSource": {
+			"description": "How a board object was first added to the run.",
+			"enum": [
+				"tool",
+				"target",
+				"manual",
+				"assignment"
+			]
+		},
+		"SentinelSwarmPost": {
+			"type": "object",
+			"description": "One ordered message on the shared Swarm blackboard.",
+			"properties": {
+				"artifactId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"assignmentId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"authorMemberId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"authorName": {
+					"type": "string"
+				},
+				"authorRole": {
+					"$ref": "#/$defs/SentinelSwarmAuthorRole"
+				},
+				"body": {
+					"type": "string"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"evidenceRefs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
+					}
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelSwarmPostKind"
+				},
+				"mentions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmMention"
+					}
+				},
+				"reviewId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"seq": {
+					"type": "number",
+					"description": "Monotonic 1-based sequence number inside the engine."
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"seq",
+				"authorMemberId",
+				"authorName",
+				"authorRole",
+				"kind",
+				"mentions",
+				"body",
+				"evidenceRefs",
+				"assignmentId",
+				"artifactId",
+				"reviewId",
+				"createdAt"
+			]
+		},
+		"SentinelSwarmPostKind": {
+			"description": "Category of a blackboard post.",
+			"enum": [
+				"message",
+				"system",
+				"artifact",
+				"steering",
+				"review",
+				"brief",
+				"assignment"
+			]
+		},
+		"SentinelSwarmResourceLock": {
+			"type": "object",
+			"description": "Runtime-enforced exclusive lock over a shared account, device, target state, or output path.",
+			"properties": {
+				"acquiredAt": {
+					"type": "number"
+				},
+				"assignmentId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"ownerMemberId": {
+					"type": "string"
+				},
+				"ownerName": {
+					"type": "string"
+				},
+				"resourceKey": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"engineId",
+				"resourceKey",
+				"ownerMemberId",
+				"ownerName",
+				"assignmentId",
+				"acquiredAt"
+			]
+		},
+		"SentinelSwarmReview": {
+			"type": "object",
+			"description": "Independent review bound to one exact artifact version.",
+			"properties": {
+				"artifactId": {
+					"type": "string"
+				},
+				"artifactVersion": {
+					"type": "number"
+				},
+				"assignmentId": {
+					"type": "string"
+				},
+				"checkedEvidence": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
+					}
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"issues": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"summary": {
+					"type": "string"
+				},
+				"verdict": {
+					"$ref": "#/$defs/SentinelSwarmReviewVerdict"
+				},
+				"verifierMemberId": {
+					"type": "string"
+				},
+				"verifierName": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"assignmentId",
+				"artifactId",
+				"artifactVersion",
+				"verifierMemberId",
+				"verifierName",
+				"verdict",
+				"summary",
+				"issues",
+				"checkedEvidence",
+				"createdAt"
+			]
+		},
+		"SentinelSwarmReviewVerdict": {
+			"description": "Outcome of an independent verifier review.",
+			"enum": [
+				"approved",
+				"rework_required",
+				"insufficient_evidence"
+			]
+		},
+		"SentinelTeamGoal": {
+			"type": "object",
+			"description": "A Swarm team coordinator's persistent Goal: one objective extracted from the operator's task brief, worked across automatic continuation rounds until the coordinator proves every acceptance criterion met or reports a blocker.",
+			"properties": {
+				"blocked": {
+					"$ref": "#/$defs/SentinelTeamGoalBlocked"
+				},
+				"completion": {
+					"$ref": "#/$defs/SentinelTeamGoalCompletion"
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"criteria": {
+					"type": "array",
+					"description": "Acceptance criteria; completion must give a verdict and evidence for each one, in order.",
+					"items": {
+						"type": "string"
+					}
+				},
+				"endedAt": {
+					"type": "number"
+				},
+				"id": {
+					"type": "string"
+				},
+				"noProgressStreak": {
+					"type": "number",
+					"description": "Consecutive automatic rounds that made no tool call."
+				},
+				"objective": {
+					"type": "string",
+					"description": "Goal objective extracted from the team's task brief."
+				},
+				"pauseReason": {
+					"enum": [
+						"limit",
+						"no-progress"
+					]
+				},
+				"progress": {
+					"$ref": "#/$defs/SentinelTeamGoalProgress"
+				},
+				"roundsUsed": {
+					"type": "number",
+					"description": "Automatic continuation rounds used since the Goal started or the operator last resumed."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelTeamGoalStatus"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"id",
+				"objective",
+				"criteria",
+				"status",
+				"roundsUsed",
+				"noProgressStreak",
+				"progress",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelTeamGoalBlocked": {
+			"type": "object",
+			"description": "The blocker report that lets a team Goal finish without being met.",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"evidence": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"reason": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"reason",
+				"evidence",
+				"at"
+			]
+		},
+		"SentinelTeamGoalCompletion": {
+			"type": "object",
+			"description": "The evidence a completed team Goal carries.",
+			"properties": {
+				"at": {
+					"type": "number"
+				},
+				"criteria": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelTeamGoalCriterionResult"
+					}
+				},
+				"evidence": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"summary": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"summary",
+				"evidence",
+				"criteria",
+				"at"
+			]
+		},
+		"SentinelTeamGoalCriterionResult": {
+			"type": "object",
+			"description": "One acceptance criterion with the verdict given when the coordinator completes the Goal.",
+			"properties": {
+				"criterion": {
+					"type": "string"
+				},
+				"evidence": {
+					"type": "string"
+				},
+				"met": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"criterion",
+				"met",
+				"evidence"
+			]
+		},
+		"SentinelTeamGoalProgress": {
+			"type": "object",
+			"description": "What the coordinator last recorded through `swarm_goal_progress`.",
+			"properties": {
+				"blockers": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"done": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"todo": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"done",
+				"todo",
+				"blockers"
+			]
+		},
+		"SentinelTeamGoalStatus": {
+			"description": "Lifecycle of a Swarm team coordinator's persistent Goal. Only the coordinator reads or changes it.",
+			"enum": [
+				"completed",
+				"blocked",
+				"active"
+			]
+		},
 		"SentinelTerminalSession": {
 			"type": "object",
-			"description": "The operator's shell in a project container. Each project keeps its shell alive when that project's panel closes.",
+			"description": "The operator's shell in a project (a container or the host). Each project keeps its shell alive when that project's panel closes.",
 			"properties": {
 				"code": {
 					"type": [
@@ -16516,7 +18172,8 @@
 					"type": "number"
 				},
 				"container": {
-					"type": "string"
+					"type": "string",
+					"description": "Empty for a local executor terminal."
 				},
 				"projectId": {
 					"type": "string"
@@ -17265,7 +18922,8 @@
 					"type": "number"
 				},
 				"usable": {
-					"type": "number"
+					"type": "number",
+					"description": "How many keys are usable right now (enabled and keyed)."
 				}
 			},
 			"required": [
@@ -17276,7 +18934,7 @@
 		},
 		"SentinelWebSearchKeyInput": {
 			"type": "object",
-			"description": "Add or update one pool key. An absent id adds; a replaced key un-verifies it.",
+			"description": "Add or update one pool key. An absent id adds; a replaced key clears its last status.",
 			"properties": {
 				"enabled": {
 					"type": "boolean"
@@ -17293,6 +18951,13 @@
 				},
 				"label": {
 					"type": "string"
+				},
+				"provider": {
+					"description": "Which service serves the key; omitted keeps the stored provider or defaults to tavily.",
+					"enum": [
+						"deepseek",
+						"tavily"
+					]
 				}
 			},
 			"required": [
@@ -17302,7 +18967,7 @@
 		},
 		"SentinelWebSearchKeyView": {
 			"type": "object",
-			"description": "Web-search (Tavily) key-pool configuration. Unlike the asset platforms, the pool holds many keys of one provider and rotates them by remaining credits, so the view is a list rather than a fixed platform row.",
+			"description": "Web-search key-pool configuration. The pool can mix Tavily and DeepSeek keys and rotates them by remaining credits/quota, so the view is a list rather than a fixed platform row.",
 			"properties": {
 				"enabled": {
 					"type": "boolean"
@@ -17315,6 +18980,10 @@
 				},
 				"label": {
 					"type": "string"
+				},
+				"provider": {
+					"$ref": "#/$defs/SentinelWebSearchProvider",
+					"description": "Which service serves this key."
 				},
 				"status": {
 					"$ref": "#/$defs/SentinelAssetStatus"
@@ -17346,16 +19015,25 @@
 					]
 				},
 				"verified": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Whether the last test or call succeeded; informational only and never gates mounting."
 				}
 			},
 			"required": [
 				"id",
 				"label",
+				"provider",
 				"enabled",
 				"hasKey",
 				"verified",
 				"status"
+			]
+		},
+		"SentinelWebSearchProvider": {
+			"description": "Web-search providers that can coexist in the key pool.",
+			"enum": [
+				"deepseek",
+				"tavily"
 			]
 		},
 		"SentinelWireGuard": {
@@ -18725,7 +20403,7 @@
 			]
 		},
 		"WorkProcessKind": {
-			"description": "Evidence-backed, read-only reconstructions of conversations and engineering runs.",
+			"description": "What a work link was reconstructed from. `engine` is no longer produced: an engineering run shows its blackboard and mention graph instead. The value stays in the union so graphs saved before that are still recognized, left on disk, and never scheduled again.",
 			"enum": [
 				"session",
 				"engine"
@@ -18808,11 +20486,38 @@
 				"id"
 			]
 		},
+		"Ws.client.add_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "add_executor"
+				},
+				"name": {
+					"type": "string"
+				},
+				"proxyId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"proxyNode": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"name"
+			]
+		},
 		"Ws.client.add_project": {
 			"type": "object",
 			"properties": {
 				"type": {
 					"const": "add_project"
+				},
+				"executorId": {
+					"type": "string"
 				},
 				"name": {
 					"type": "string"
@@ -19188,6 +20893,21 @@
 				"path"
 			]
 		},
+		"Ws.client.delete_playbook": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "delete_playbook"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
 		"Ws.client.delete_plugin_host": {
 			"type": "object",
 			"properties": {
@@ -19532,21 +21252,6 @@
 				"id"
 			]
 		},
-		"Ws.client.engine_abort_task": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_abort_task"
-				},
-				"taskId": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"type",
-				"taskId"
-			]
-		},
 		"Ws.client.engine_add_targets": {
 			"type": "object",
 			"properties": {
@@ -19564,6 +21269,21 @@
 				"type",
 				"id",
 				"targets"
+			]
+		},
+		"Ws.client.engine_board": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_board"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
 			]
 		},
 		"Ws.client.engine_cancel_schedule": {
@@ -19624,6 +21344,51 @@
 			"required": [
 				"type",
 				"id"
+			]
+		},
+		"Ws.client.engine_local_board": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_local_board"
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId"
+			]
+		},
+		"Ws.client.engine_member_events": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_member_events"
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId"
+			]
+		},
+		"Ws.client.engine_open_member_session": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_open_member_session"
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId"
 			]
 		},
 		"Ws.client.engine_open_task_session": {
@@ -19787,11 +21552,11 @@
 				"schedule"
 			]
 		},
-		"Ws.client.engine_steer_commander": {
+		"Ws.client.engine_steer_coordinator": {
 			"type": "object",
 			"properties": {
 				"type": {
-					"const": "engine_steer_commander"
+					"const": "engine_steer_coordinator"
 				},
 				"id": {
 					"type": "string"
@@ -19804,84 +21569,6 @@
 				"type",
 				"id",
 				"text"
-			]
-		},
-		"Ws.client.engine_supervision_advice_action": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision_advice_action"
-				},
-				"action": {
-					"enum": [
-						"ignore",
-						"send"
-					]
-				},
-				"engineId": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"type",
-				"engineId",
-				"id",
-				"action"
-			]
-		},
-		"Ws.client.engine_supervision_run_now": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision_run_now"
-				},
-				"engineId": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"type",
-				"engineId"
-			]
-		},
-		"Ws.client.engine_supervision_set": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision_set"
-				},
-				"engineId": {
-					"type": "string"
-				},
-				"supervision": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelEngineSupervision"
-						},
-						{
-							"type": "null"
-						}
-					]
-				}
-			},
-			"required": [
-				"type",
-				"engineId",
-				"supervision"
-			]
-		},
-		"Ws.client.engine_supervision_state": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision_state"
-				}
-			},
-			"required": [
-				"type"
 			]
 		},
 		"Ws.client.engine_task_events": {
@@ -20092,6 +21779,17 @@
 				"type"
 			]
 		},
+		"Ws.client.get_command_rules": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "get_command_rules"
+				}
+			},
+			"required": [
+				"type"
+			]
+		},
 		"Ws.client.get_environment": {
 			"type": "object",
 			"properties": {
@@ -20152,6 +21850,17 @@
 			"properties": {
 				"type": {
 					"const": "get_permissions"
+				}
+			},
+			"required": [
+				"type"
+			]
+		},
+		"Ws.client.get_playbooks": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "get_playbooks"
 				}
 			},
 			"required": [
@@ -20750,6 +22459,17 @@
 				"type"
 			]
 		},
+		"Ws.client.list_executors": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "list_executors"
+				}
+			},
+			"required": [
+				"type"
+			]
+		},
 		"Ws.client.list_files": {
 			"type": "object",
 			"properties": {
@@ -21156,6 +22876,21 @@
 				"path"
 			]
 		},
+		"Ws.client.recreate_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "recreate_executor"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
 		"Ws.client.recreate_project": {
 			"type": "object",
 			"properties": {
@@ -21216,6 +22951,25 @@
 				"prefix"
 			]
 		},
+		"Ws.client.remove_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "remove_executor"
+				},
+				"confirmName": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"confirmName"
+			]
+		},
 		"Ws.client.remove_model_entry": {
 			"type": "object",
 			"properties": {
@@ -21274,6 +23028,25 @@
 				"type",
 				"entryId",
 				"label"
+			]
+		},
+		"Ws.client.rename_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "rename_executor"
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"name"
 			]
 		},
 		"Ws.client.rename_path": {
@@ -21411,6 +23184,29 @@
 				"type"
 			]
 		},
+		"Ws.client.run_vuln_poc": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "run_vuln_poc"
+				},
+				"cols": {
+					"type": "number"
+				},
+				"id": {
+					"type": "string"
+				},
+				"rows": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"cols",
+				"rows"
+			]
+		},
 		"Ws.client.save_asset_platform": {
 			"type": "object",
 			"properties": {
@@ -21424,6 +23220,21 @@
 			"required": [
 				"type",
 				"platform"
+			]
+		},
+		"Ws.client.save_command_rules": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "save_command_rules"
+				},
+				"rules": {
+					"$ref": "#/$defs/SentinelCommandRules"
+				}
+			},
+			"required": [
+				"type",
+				"rules"
 			]
 		},
 		"Ws.client.save_doctrine": {
@@ -21560,6 +23371,21 @@
 			"required": [
 				"type",
 				"config"
+			]
+		},
+		"Ws.client.save_playbook": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "save_playbook"
+				},
+				"playbook": {
+					"$ref": "#/$defs/SentinelPlaybookSave"
+				}
+			},
+			"required": [
+				"type",
+				"playbook"
 			]
 		},
 		"Ws.client.save_plugin_config": {
@@ -21882,6 +23708,30 @@
 				"id"
 			]
 		},
+		"Ws.client.set_executor_proxy": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "set_executor_proxy"
+				},
+				"executorId": {
+					"type": "string"
+				},
+				"proxyId": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"proxyNode": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"executorId"
+			]
+		},
 		"Ws.client.set_global_mode": {
 			"type": "object",
 			"properties": {
@@ -21925,6 +23775,9 @@
 				"mode": {
 					"enum": [
 						"auto",
+						"rule-block",
+						"rule-ai",
+						"rule-ask",
 						"review",
 						"ai",
 						null
@@ -22021,6 +23874,25 @@
 				"type",
 				"id",
 				"enabled"
+			]
+		},
+		"Ws.client.set_project_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "set_project_executor"
+				},
+				"executorId": {
+					"type": "string"
+				},
+				"projectId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"projectId",
+				"executorId"
 			]
 		},
 		"Ws.client.set_project_proxy": {
@@ -22198,6 +24070,21 @@
 				"limit"
 			]
 		},
+		"Ws.client.start_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "start_executor"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
 		"Ws.client.start_goal": {
 			"type": "object",
 			"properties": {
@@ -22288,6 +24175,21 @@
 				"text"
 			]
 		},
+		"Ws.client.stop_executor": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "stop_executor"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
 		"Ws.client.stop_plugin": {
 			"type": "object",
 			"properties": {
@@ -22320,6 +24222,21 @@
 			"required": [
 				"type",
 				"id"
+			]
+		},
+		"Ws.client.stop_vuln_poc": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "stop_vuln_poc"
+				},
+				"runId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"runId"
 			]
 		},
 		"Ws.client.supervisor_advice_action": {
@@ -22542,6 +24459,25 @@
 				"type"
 			]
 		},
+		"Ws.client.switch_executor_node": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "switch_executor_node"
+				},
+				"executorId": {
+					"type": "string"
+				},
+				"nodeTag": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"executorId",
+				"nodeTag"
+			]
+		},
 		"Ws.client.switch_project": {
 			"type": "object",
 			"properties": {
@@ -22695,6 +24631,21 @@
 				"platform"
 			]
 		},
+		"Ws.client.test_command_rules": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "test_command_rules"
+				},
+				"command": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"command"
+			]
+		},
 		"Ws.client.test_judge": {
 			"type": "object",
 			"properties": {
@@ -22755,6 +24706,21 @@
 			"required": [
 				"type",
 				"target"
+			]
+		},
+		"Ws.client.test_playbooks": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "test_playbooks"
+				},
+				"text": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"text"
 			]
 		},
 		"Ws.client.test_plugin_host": {
@@ -22832,6 +24798,12 @@
 				},
 				"key": {
 					"type": "string"
+				},
+				"provider": {
+					"enum": [
+						"deepseek",
+						"tavily"
+					]
 				}
 			},
 			"required": [
@@ -22934,6 +24906,25 @@
 			"required": [
 				"type",
 				"path",
+				"data"
+			]
+		},
+		"Ws.client.vuln_poc_input": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_poc_input"
+				},
+				"data": {
+					"type": "string"
+				},
+				"runId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"runId",
 				"data"
 			]
 		},
@@ -23427,6 +25418,36 @@
 				"monitors"
 			]
 		},
+		"Ws.server.command_rules": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "command_rules"
+				},
+				"rules": {
+					"$ref": "#/$defs/SentinelCommandRules"
+				}
+			},
+			"required": [
+				"type",
+				"rules"
+			]
+		},
+		"Ws.server.command_rules_test_result": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "command_rules_test_result"
+				},
+				"result": {
+					"$ref": "#/$defs/SentinelCommandRuleTestResult"
+				}
+			},
+			"required": [
+				"type",
+				"result"
+			]
+		},
 		"Ws.server.container_network_saved": {
 			"type": "object",
 			"properties": {
@@ -23581,6 +25602,21 @@
 				"lanIps"
 			]
 		},
+		"Ws.server.engine_board": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_board"
+				},
+				"board": {
+					"$ref": "#/$defs/SentinelSwarmBoardSnapshot"
+				}
+			},
+			"required": [
+				"type",
+				"board"
+			]
+		},
 		"Ws.server.engine_commander_event": {
 			"type": "object",
 			"properties": {
@@ -23622,6 +25658,88 @@
 				"events"
 			]
 		},
+		"Ws.server.engine_local_board": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_local_board"
+				},
+				"boards": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmLocalBoard"
+					}
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId",
+				"boards"
+			]
+		},
+		"Ws.server.engine_member_event": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_member_event"
+				},
+				"event": {
+					"$ref": "#/$defs/SentinelSubagentEvent"
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId",
+				"event"
+			]
+		},
+		"Ws.server.engine_member_events": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_member_events"
+				},
+				"events": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelSubagentEvent"
+					}
+				},
+				"memberId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"memberId",
+				"events"
+			]
+		},
+		"Ws.server.engine_post": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_post"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"post": {
+					"$ref": "#/$defs/SentinelSwarmPost"
+				}
+			},
+			"required": [
+				"type",
+				"engineId",
+				"post"
+			]
+		},
 		"Ws.server.engine_report": {
 			"type": "object",
 			"properties": {
@@ -23643,69 +25761,6 @@
 				"id",
 				"markdown",
 				"filename"
-			]
-		},
-		"Ws.server.engine_supervision": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision"
-				},
-				"engineId": {
-					"type": "string"
-				},
-				"view": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/SentinelEngineSupervisionView"
-						},
-						{
-							"type": "null"
-						}
-					]
-				}
-			},
-			"required": [
-				"type",
-				"engineId",
-				"view"
-			]
-		},
-		"Ws.server.engine_supervision_list": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_supervision_list"
-				},
-				"views": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/SentinelEngineSupervisionView"
-					}
-				}
-			},
-			"required": [
-				"type",
-				"views"
-			]
-		},
-		"Ws.server.engine_task_event": {
-			"type": "object",
-			"properties": {
-				"type": {
-					"const": "engine_task_event"
-				},
-				"event": {
-					"$ref": "#/$defs/SentinelSubagentEvent"
-				},
-				"taskId": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"type",
-				"taskId",
-				"event"
 			]
 		},
 		"Ws.server.engine_task_events": {
@@ -23813,6 +25868,48 @@
 			"required": [
 				"type",
 				"message"
+			]
+		},
+		"Ws.server.executor_proxy_saved": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "executor_proxy_saved"
+				},
+				"applied": {
+					"type": "boolean"
+				},
+				"error": {
+					"type": "string"
+				},
+				"executorId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"executorId"
+			]
+		},
+		"Ws.server.executors": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "executors"
+				},
+				"error": {
+					"type": "string"
+				},
+				"executors": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelExecutorInfo"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"executors"
 			]
 		},
 		"Ws.server.file_download": {
@@ -24405,6 +26502,46 @@
 				"effectiveSubagent",
 				"presets",
 				"tools"
+			]
+		},
+		"Ws.server.playbooks": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "playbooks"
+				},
+				"playbooks": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelPlaybookView"
+					}
+				},
+				"signals": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelPlaybookSignal"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"playbooks",
+				"signals"
+			]
+		},
+		"Ws.server.playbooks_test_result": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "playbooks_test_result"
+				},
+				"result": {
+					"$ref": "#/$defs/SentinelPlaybookTestResult"
+				}
+			},
+			"required": [
+				"type",
+				"result"
 			]
 		},
 		"Ws.server.plugin_artifact_saved": {
@@ -25459,6 +27596,108 @@
 				"notes"
 			]
 		},
+		"Ws.server.vuln_poc_exit": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_poc_exit"
+				},
+				"code": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"durationMs": {
+					"type": "number"
+				},
+				"runId": {
+					"type": "string"
+				},
+				"stopped": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"type",
+				"runId",
+				"code",
+				"durationMs",
+				"stopped"
+			]
+		},
+		"Ws.server.vuln_poc_failed": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_poc_failed"
+				},
+				"error": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"error"
+			]
+		},
+		"Ws.server.vuln_poc_output": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_poc_output"
+				},
+				"data": {
+					"type": "string"
+				},
+				"runId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"runId",
+				"data"
+			]
+		},
+		"Ws.server.vuln_poc_started": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "vuln_poc_started"
+				},
+				"command": {
+					"type": "string"
+				},
+				"cwd": {
+					"type": "string"
+				},
+				"replay": {
+					"type": "string"
+				},
+				"runId": {
+					"type": "string"
+				},
+				"startedAt": {
+					"type": "number"
+				},
+				"vulnId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"runId",
+				"vulnId",
+				"command",
+				"cwd",
+				"startedAt"
+			]
+		},
 		"Ws.server.vuln_result": {
 			"type": "object",
 			"properties": {
@@ -25704,6 +27943,12 @@
 		"Http.ConsentStatus": {
 			"$ref": "#/$defs/ConsentStatus"
 		},
+		"Http.ContainerHostsInput": {
+			"$ref": "#/$defs/ContainerHostsInput"
+		},
+		"Http.ContainerHostsView": {
+			"$ref": "#/$defs/ContainerHostsView"
+		},
 		"Http.ContainerSecurityAckInput": {
 			"$ref": "#/$defs/Http.ContainerSecurityAckInput"
 		},
@@ -25842,6 +28087,12 @@
 		"Http.MitmStorage": {
 			"$ref": "#/$defs/MitmStorage"
 		},
+		"Http.NetworkToolRunInput": {
+			"$ref": "#/$defs/NetworkToolRunInput"
+		},
+		"Http.NetworkToolRunResult": {
+			"$ref": "#/$defs/NetworkToolRunResult"
+		},
 		"Http.PocImportJob": {
 			"$ref": "#/$defs/PocImportJobView"
 		},
@@ -25932,6 +28183,9 @@
 		"Ws.client.abort_subagent": {
 			"$ref": "#/$defs/Ws.client.abort_subagent"
 		},
+		"Ws.client.add_executor": {
+			"$ref": "#/$defs/Ws.client.add_executor"
+		},
 		"Ws.client.add_project": {
 			"$ref": "#/$defs/Ws.client.add_project"
 		},
@@ -25994,6 +28248,9 @@
 		},
 		"Ws.client.delete_path": {
 			"$ref": "#/$defs/Ws.client.delete_path"
+		},
+		"Ws.client.delete_playbook": {
+			"$ref": "#/$defs/Ws.client.delete_playbook"
 		},
 		"Ws.client.delete_plugin_host": {
 			"$ref": "#/$defs/Ws.client.delete_plugin_host"
@@ -26064,11 +28321,11 @@
 		"Ws.client.engine_abort": {
 			"$ref": "#/$defs/Ws.client.engine_abort"
 		},
-		"Ws.client.engine_abort_task": {
-			"$ref": "#/$defs/Ws.client.engine_abort_task"
-		},
 		"Ws.client.engine_add_targets": {
 			"$ref": "#/$defs/Ws.client.engine_add_targets"
+		},
+		"Ws.client.engine_board": {
+			"$ref": "#/$defs/Ws.client.engine_board"
 		},
 		"Ws.client.engine_cancel_schedule": {
 			"$ref": "#/$defs/Ws.client.engine_cancel_schedule"
@@ -26081,6 +28338,15 @@
 		},
 		"Ws.client.engine_delete": {
 			"$ref": "#/$defs/Ws.client.engine_delete"
+		},
+		"Ws.client.engine_local_board": {
+			"$ref": "#/$defs/Ws.client.engine_local_board"
+		},
+		"Ws.client.engine_member_events": {
+			"$ref": "#/$defs/Ws.client.engine_member_events"
+		},
+		"Ws.client.engine_open_member_session": {
+			"$ref": "#/$defs/Ws.client.engine_open_member_session"
 		},
 		"Ws.client.engine_open_task_session": {
 			"$ref": "#/$defs/Ws.client.engine_open_task_session"
@@ -26109,20 +28375,8 @@
 		"Ws.client.engine_set_schedule": {
 			"$ref": "#/$defs/Ws.client.engine_set_schedule"
 		},
-		"Ws.client.engine_steer_commander": {
-			"$ref": "#/$defs/Ws.client.engine_steer_commander"
-		},
-		"Ws.client.engine_supervision_advice_action": {
-			"$ref": "#/$defs/Ws.client.engine_supervision_advice_action"
-		},
-		"Ws.client.engine_supervision_run_now": {
-			"$ref": "#/$defs/Ws.client.engine_supervision_run_now"
-		},
-		"Ws.client.engine_supervision_set": {
-			"$ref": "#/$defs/Ws.client.engine_supervision_set"
-		},
-		"Ws.client.engine_supervision_state": {
-			"$ref": "#/$defs/Ws.client.engine_supervision_state"
+		"Ws.client.engine_steer_coordinator": {
+			"$ref": "#/$defs/Ws.client.engine_steer_coordinator"
 		},
 		"Ws.client.engine_task_events": {
 			"$ref": "#/$defs/Ws.client.engine_task_events"
@@ -26163,6 +28417,9 @@
 		"Ws.client.get_code_monitor_import": {
 			"$ref": "#/$defs/Ws.client.get_code_monitor_import"
 		},
+		"Ws.client.get_command_rules": {
+			"$ref": "#/$defs/Ws.client.get_command_rules"
+		},
 		"Ws.client.get_environment": {
 			"$ref": "#/$defs/Ws.client.get_environment"
 		},
@@ -26180,6 +28437,9 @@
 		},
 		"Ws.client.get_permissions": {
 			"$ref": "#/$defs/Ws.client.get_permissions"
+		},
+		"Ws.client.get_playbooks": {
+			"$ref": "#/$defs/Ws.client.get_playbooks"
 		},
 		"Ws.client.get_plugin_build_log": {
 			"$ref": "#/$defs/Ws.client.get_plugin_build_log"
@@ -26277,6 +28537,9 @@
 		"Ws.client.list_engines": {
 			"$ref": "#/$defs/Ws.client.list_engines"
 		},
+		"Ws.client.list_executors": {
+			"$ref": "#/$defs/Ws.client.list_executors"
+		},
 		"Ws.client.list_files": {
 			"$ref": "#/$defs/Ws.client.list_files"
 		},
@@ -26349,6 +28612,9 @@
 		"Ws.client.read_file": {
 			"$ref": "#/$defs/Ws.client.read_file"
 		},
+		"Ws.client.recreate_executor": {
+			"$ref": "#/$defs/Ws.client.recreate_executor"
+		},
 		"Ws.client.recreate_project": {
 			"$ref": "#/$defs/Ws.client.recreate_project"
 		},
@@ -26361,6 +28627,9 @@
 		"Ws.client.remove_allowed_prefix": {
 			"$ref": "#/$defs/Ws.client.remove_allowed_prefix"
 		},
+		"Ws.client.remove_executor": {
+			"$ref": "#/$defs/Ws.client.remove_executor"
+		},
 		"Ws.client.remove_model_entry": {
 			"$ref": "#/$defs/Ws.client.remove_model_entry"
 		},
@@ -26369,6 +28638,9 @@
 		},
 		"Ws.client.rename_branch": {
 			"$ref": "#/$defs/Ws.client.rename_branch"
+		},
+		"Ws.client.rename_executor": {
+			"$ref": "#/$defs/Ws.client.rename_executor"
 		},
 		"Ws.client.rename_path": {
 			"$ref": "#/$defs/Ws.client.rename_path"
@@ -26394,8 +28666,14 @@
 		"Ws.client.review_confirmed_vulns": {
 			"$ref": "#/$defs/Ws.client.review_confirmed_vulns"
 		},
+		"Ws.client.run_vuln_poc": {
+			"$ref": "#/$defs/Ws.client.run_vuln_poc"
+		},
 		"Ws.client.save_asset_platform": {
 			"$ref": "#/$defs/Ws.client.save_asset_platform"
+		},
+		"Ws.client.save_command_rules": {
+			"$ref": "#/$defs/Ws.client.save_command_rules"
 		},
 		"Ws.client.save_doctrine": {
 			"$ref": "#/$defs/Ws.client.save_doctrine"
@@ -26414,6 +28692,9 @@
 		},
 		"Ws.client.save_permissions": {
 			"$ref": "#/$defs/Ws.client.save_permissions"
+		},
+		"Ws.client.save_playbook": {
+			"$ref": "#/$defs/Ws.client.save_playbook"
 		},
 		"Ws.client.save_plugin_config": {
 			"$ref": "#/$defs/Ws.client.save_plugin_config"
@@ -26454,6 +28735,9 @@
 		"Ws.client.set_default_proxy": {
 			"$ref": "#/$defs/Ws.client.set_default_proxy"
 		},
+		"Ws.client.set_executor_proxy": {
+			"$ref": "#/$defs/Ws.client.set_executor_proxy"
+		},
 		"Ws.client.set_global_mode": {
 			"$ref": "#/$defs/Ws.client.set_global_mode"
 		},
@@ -26474,6 +28758,9 @@
 		},
 		"Ws.client.set_preset_enabled": {
 			"$ref": "#/$defs/Ws.client.set_preset_enabled"
+		},
+		"Ws.client.set_project_executor": {
+			"$ref": "#/$defs/Ws.client.set_project_executor"
 		},
 		"Ws.client.set_project_proxy": {
 			"$ref": "#/$defs/Ws.client.set_project_proxy"
@@ -26505,6 +28792,9 @@
 		"Ws.client.set_websearch_query_limit": {
 			"$ref": "#/$defs/Ws.client.set_websearch_query_limit"
 		},
+		"Ws.client.start_executor": {
+			"$ref": "#/$defs/Ws.client.start_executor"
+		},
 		"Ws.client.start_goal": {
 			"$ref": "#/$defs/Ws.client.start_goal"
 		},
@@ -26520,11 +28810,17 @@
 		"Ws.client.steer_subagent": {
 			"$ref": "#/$defs/Ws.client.steer_subagent"
 		},
+		"Ws.client.stop_executor": {
+			"$ref": "#/$defs/Ws.client.stop_executor"
+		},
 		"Ws.client.stop_plugin": {
 			"$ref": "#/$defs/Ws.client.stop_plugin"
 		},
 		"Ws.client.stop_project": {
 			"$ref": "#/$defs/Ws.client.stop_project"
+		},
+		"Ws.client.stop_vuln_poc": {
+			"$ref": "#/$defs/Ws.client.stop_vuln_poc"
 		},
 		"Ws.client.supervisor_advice_action": {
 			"$ref": "#/$defs/Ws.client.supervisor_advice_action"
@@ -26553,6 +28849,9 @@
 		"Ws.client.supervisor_stop": {
 			"$ref": "#/$defs/Ws.client.supervisor_stop"
 		},
+		"Ws.client.switch_executor_node": {
+			"$ref": "#/$defs/Ws.client.switch_executor_node"
+		},
 		"Ws.client.switch_project": {
 			"$ref": "#/$defs/Ws.client.switch_project"
 		},
@@ -26580,6 +28879,9 @@
 		"Ws.client.test_asset_platform": {
 			"$ref": "#/$defs/Ws.client.test_asset_platform"
 		},
+		"Ws.client.test_command_rules": {
+			"$ref": "#/$defs/Ws.client.test_command_rules"
+		},
 		"Ws.client.test_judge": {
 			"$ref": "#/$defs/Ws.client.test_judge"
 		},
@@ -26591,6 +28893,9 @@
 		},
 		"Ws.client.test_notify": {
 			"$ref": "#/$defs/Ws.client.test_notify"
+		},
+		"Ws.client.test_playbooks": {
+			"$ref": "#/$defs/Ws.client.test_playbooks"
 		},
 		"Ws.client.test_plugin_host": {
 			"$ref": "#/$defs/Ws.client.test_plugin_host"
@@ -26621,6 +28926,9 @@
 		},
 		"Ws.client.upload_file": {
 			"$ref": "#/$defs/Ws.client.upload_file"
+		},
+		"Ws.client.vuln_poc_input": {
+			"$ref": "#/$defs/Ws.client.vuln_poc_input"
 		},
 		"Ws.client.write_file": {
 			"$ref": "#/$defs/Ws.client.write_file"
@@ -26691,6 +28999,12 @@
 		"Ws.server.code_monitors": {
 			"$ref": "#/$defs/Ws.server.code_monitors"
 		},
+		"Ws.server.command_rules": {
+			"$ref": "#/$defs/Ws.server.command_rules"
+		},
+		"Ws.server.command_rules_test_result": {
+			"$ref": "#/$defs/Ws.server.command_rules_test_result"
+		},
 		"Ws.server.container_network_saved": {
 			"$ref": "#/$defs/Ws.server.container_network_saved"
 		},
@@ -26706,23 +29020,29 @@
 		"Ws.server.droid_state": {
 			"$ref": "#/$defs/Ws.server.droid_state"
 		},
+		"Ws.server.engine_board": {
+			"$ref": "#/$defs/Ws.server.engine_board"
+		},
 		"Ws.server.engine_commander_event": {
 			"$ref": "#/$defs/Ws.server.engine_commander_event"
 		},
 		"Ws.server.engine_commander_events": {
 			"$ref": "#/$defs/Ws.server.engine_commander_events"
 		},
+		"Ws.server.engine_local_board": {
+			"$ref": "#/$defs/Ws.server.engine_local_board"
+		},
+		"Ws.server.engine_member_event": {
+			"$ref": "#/$defs/Ws.server.engine_member_event"
+		},
+		"Ws.server.engine_member_events": {
+			"$ref": "#/$defs/Ws.server.engine_member_events"
+		},
+		"Ws.server.engine_post": {
+			"$ref": "#/$defs/Ws.server.engine_post"
+		},
 		"Ws.server.engine_report": {
 			"$ref": "#/$defs/Ws.server.engine_report"
-		},
-		"Ws.server.engine_supervision": {
-			"$ref": "#/$defs/Ws.server.engine_supervision"
-		},
-		"Ws.server.engine_supervision_list": {
-			"$ref": "#/$defs/Ws.server.engine_supervision_list"
-		},
-		"Ws.server.engine_task_event": {
-			"$ref": "#/$defs/Ws.server.engine_task_event"
 		},
 		"Ws.server.engine_task_events": {
 			"$ref": "#/$defs/Ws.server.engine_task_events"
@@ -26738,6 +29058,12 @@
 		},
 		"Ws.server.error": {
 			"$ref": "#/$defs/Ws.server.error"
+		},
+		"Ws.server.executor_proxy_saved": {
+			"$ref": "#/$defs/Ws.server.executor_proxy_saved"
+		},
+		"Ws.server.executors": {
+			"$ref": "#/$defs/Ws.server.executors"
 		},
 		"Ws.server.file_download": {
 			"$ref": "#/$defs/Ws.server.file_download"
@@ -26819,6 +29145,12 @@
 		},
 		"Ws.server.permissions": {
 			"$ref": "#/$defs/Ws.server.permissions"
+		},
+		"Ws.server.playbooks": {
+			"$ref": "#/$defs/Ws.server.playbooks"
+		},
+		"Ws.server.playbooks_test_result": {
+			"$ref": "#/$defs/Ws.server.playbooks_test_result"
 		},
 		"Ws.server.plugin_artifact_saved": {
 			"$ref": "#/$defs/Ws.server.plugin_artifact_saved"
@@ -26967,6 +29299,18 @@
 		"Ws.server.vuln_delete_preview": {
 			"$ref": "#/$defs/Ws.server.vuln_delete_preview"
 		},
+		"Ws.server.vuln_poc_exit": {
+			"$ref": "#/$defs/Ws.server.vuln_poc_exit"
+		},
+		"Ws.server.vuln_poc_failed": {
+			"$ref": "#/$defs/Ws.server.vuln_poc_failed"
+		},
+		"Ws.server.vuln_poc_output": {
+			"$ref": "#/$defs/Ws.server.vuln_poc_output"
+		},
+		"Ws.server.vuln_poc_started": {
+			"$ref": "#/$defs/Ws.server.vuln_poc_started"
+		},
 		"Ws.server.vuln_result": {
 			"$ref": "#/$defs/Ws.server.vuln_result"
 		},
@@ -27002,7 +29346,7 @@
 		}
 	},
 	"typesSource": {
-		"hash": "d8e6adacfdcbd483964cfff280535f90937e062d38808430b2ac3ab43cf2749a",
+		"hash": "2156158512f7c868d89ee0e5e18ecc4ce827ddd9164f6183eaac7625652a03cd",
 		"files": [
 			"packages/agent/src/agent-loop.ts",
 			"packages/agent/src/agent.ts",
@@ -27551,6 +29895,7 @@
 			"packages/tui/src/utils.ts",
 			"packages/tui/src/wheel-scroll.ts",
 			"packages/tui/src/word-navigation.ts",
+			"packages/web/src/agent-source.ts",
 			"packages/web/src/apimodel-tool.ts",
 			"packages/web/src/apimodels.ts",
 			"packages/web/src/approval.ts",
@@ -27568,8 +29913,10 @@
 			"packages/web/src/captures.ts",
 			"packages/web/src/code-reproduction.ts",
 			"packages/web/src/code-vuln-tags.ts",
-			"packages/web/src/commander-tools.ts",
+			"packages/web/src/command-rules-config.ts",
+			"packages/web/src/command-rules.ts",
 			"packages/web/src/consent.ts",
+			"packages/web/src/container-hosts.ts",
 			"packages/web/src/container-network.ts",
 			"packages/web/src/container-security-decision.ts",
 			"packages/web/src/container-security-judge.ts",
@@ -27594,8 +29941,8 @@
 			"packages/web/src/engine-schedule.ts",
 			"packages/web/src/engine-store.ts",
 			"packages/web/src/engine-submission.ts",
-			"packages/web/src/engine-supervisor.ts",
 			"packages/web/src/engine.ts",
+			"packages/web/src/executors.ts",
 			"packages/web/src/files.ts",
 			"packages/web/src/frida-scripts-ios.ts",
 			"packages/web/src/frida-scripts.ts",
@@ -27612,6 +29959,8 @@
 			"packages/web/src/intelligence-input.ts",
 			"packages/web/src/intelligence-store.ts",
 			"packages/web/src/intelligence-types.ts",
+			"packages/web/src/intent-concurrency.ts",
+			"packages/web/src/intent-dispatch-tool.ts",
 			"packages/web/src/ios-bundle.ts",
 			"packages/web/src/ios-capture-tool.ts",
 			"packages/web/src/ios-decrypt-tool.ts",
@@ -27622,6 +29971,7 @@
 			"packages/web/src/ios-tool.ts",
 			"packages/web/src/ios-uploads.ts",
 			"packages/web/src/ios.ts",
+			"packages/web/src/local-files.ts",
 			"packages/web/src/macho.ts",
 			"packages/web/src/managed-path.ts",
 			"packages/web/src/mcp-config.ts",
@@ -27642,6 +29992,8 @@
 			"packages/web/src/network-security-tool.ts",
 			"packages/web/src/network-security-types.ts",
 			"packages/web/src/network-security.ts",
+			"packages/web/src/network-tools-types.ts",
+			"packages/web/src/network-tools.ts",
 			"packages/web/src/node-test.ts",
 			"packages/web/src/notify-config.ts",
 			"packages/web/src/notify-types.ts",
@@ -27649,12 +30001,18 @@
 			"packages/web/src/openvpn.ts",
 			"packages/web/src/pcap-http.ts",
 			"packages/web/src/permissions.ts",
+			"packages/web/src/playbook-builtins.ts",
+			"packages/web/src/playbook-cue.ts",
+			"packages/web/src/playbook-swarm.ts",
+			"packages/web/src/playbook-tool.ts",
+			"packages/web/src/playbooks.ts",
 			"packages/web/src/plugin-audit.ts",
 			"packages/web/src/plugin-host/store.ts",
 			"packages/web/src/plugin-manifest.ts",
 			"packages/web/src/plugin-service.ts",
 			"packages/web/src/plugin-store.ts",
 			"packages/web/src/poc-import.ts",
+			"packages/web/src/poc-run-shared.ts",
 			"packages/web/src/poc-subscription-network.ts",
 			"packages/web/src/poc-subscriptions.ts",
 			"packages/web/src/poc-tool.ts",
@@ -27691,6 +30049,7 @@
 			"packages/web/src/security-checks.ts",
 			"packages/web/src/sentinel-session.ts",
 			"packages/web/src/session-credentials.ts",
+			"packages/web/src/session-dispose.ts",
 			"packages/web/src/session-droid.ts",
 			"packages/web/src/session-ios.ts",
 			"packages/web/src/session-mode.ts",
@@ -27702,6 +30061,7 @@
 			"packages/web/src/session-title-tool.ts",
 			"packages/web/src/session-usage-store.ts",
 			"packages/web/src/share-link.ts",
+			"packages/web/src/shell-structure.ts",
 			"packages/web/src/singbox.ts",
 			"packages/web/src/sourcemodels.ts",
 			"packages/web/src/sources.ts",
@@ -27716,6 +30076,11 @@
 			"packages/web/src/supervisor-prompt.ts",
 			"packages/web/src/supervisor-store.ts",
 			"packages/web/src/supervisor.ts",
+			"packages/web/src/swarm-board.ts",
+			"packages/web/src/swarm-goal.ts",
+			"packages/web/src/swarm-local-board.ts",
+			"packages/web/src/swarm-member-runner.ts",
+			"packages/web/src/swarm-tools.ts",
 			"packages/web/src/tool-audit.ts",
 			"packages/web/src/tool-gate.ts",
 			"packages/web/src/tool-workflow.ts",
@@ -27729,6 +30094,7 @@
 			"packages/web/src/vuln-tool.ts",
 			"packages/web/src/vulnerabilities.ts",
 			"packages/web/src/vulnerability-markdown.ts",
+			"packages/web/src/webfuzz-protocol.ts",
 			"packages/web/src/webfuzz-target.ts",
 			"packages/web/src/webfuzz-types.ts",
 			"packages/web/src/webfuzz.ts",
@@ -27744,7 +30110,6 @@
 			"packages/web/src/work-process-subagents.ts",
 			"packages/web/src/work-process-types.ts",
 			"packages/web/src/work-process.ts",
-			"packages/web/src/worker.ts",
 			"packages/web/test/contract/examples/types.ts",
 			"tsconfig.json"
 		]

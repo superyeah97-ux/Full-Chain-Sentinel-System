@@ -49,10 +49,6 @@ export const client = {
 				asset_library_read: true,
 				mitm_read: true,
 			},
-			commander: {
-				bash: true,
-				read: true,
-			},
 			subagentMaxTurns: 100,
 			plugins: {
 				main: {
@@ -84,6 +80,7 @@ export const client = {
 						pocs: true,
 						containerSecurity: true,
 					},
+					vulnSeverities: ["critical", "high"],
 					targets: [
 						{
 							id: "id-1",
@@ -212,10 +209,6 @@ export const server = {
 				asset_library_read: true,
 				mitm_read: true,
 			},
-			commander: {
-				bash: true,
-				read: true,
-			},
 			subagentMaxTurns: 100,
 			plugins: {
 				main: {
@@ -291,10 +284,6 @@ export const server = {
 					asset_library_read: true,
 					mitm_read: true,
 				},
-				commander: {
-					bash: true,
-					read: true,
-				},
 			},
 		],
 		tools: [
@@ -322,6 +311,7 @@ export const server = {
 						pocs: true,
 						containerSecurity: true,
 					},
+					vulnSeverities: ["critical", "high"],
 					targets: [
 						{
 							id: "id-1",

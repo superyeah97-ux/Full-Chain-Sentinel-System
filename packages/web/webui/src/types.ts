@@ -5,20 +5,67 @@ import type { CodeVulnTag } from "../../src/code-vuln-tags.ts";
 import type { CodeReproductionResult } from "../../src/code-reproduction.ts";
 import type { UiLanguage } from "../../src/i18n-messages.ts";
 import type { SentinelNotifyConfig, SentinelNotifyStatus, SentinelNotifyTarget } from "../../src/notify-types.ts";
+import type { ProjectEgressIp } from "../../src/project-egress-types.ts";
 import type { ProjectStorageUsage } from "../../src/project-storage-types.ts";
 import type { AnyReportTemplateSnapshot, ReportTemplateKind } from "../../src/report-types.ts";
 import { t } from "./i18n.ts";
 
-export type SentinelMode = "review" | "ai" | "auto";
+export type SentinelRuleMode = "rule-block" | "rule-ai" | "rule-ask";
 
-/** The three modes in the order the toolbar offers them. */
-export const SENTINEL_MODES: readonly SentinelMode[] = ["review", "ai", "auto"];
+export type SentinelMode = "review" | "ai" | "auto" | SentinelRuleMode;
+
+/** The modes a session may carry; the order the console lists them in. */
+export const SENTINEL_MODES: readonly SentinelMode[] = [
+	"review",
+	"ai",
+	"auto",
+	"rule-block",
+	"rule-ai",
+	"rule-ask",
+];
+
+/** The three rule modes, in the order the console offers them. */
+export const SENTINEL_RULE_MODES: readonly SentinelRuleMode[] = ["rule-block", "rule-ai", "rule-ask"];
 
 export const SENTINEL_MODE_LABELS: Record<SentinelMode, string> = {
 	review: t("审批模式"),
 	ai: t("AI 审批"),
 	auto: t("自动执行"),
+	"rule-block": t("规则·拦截"),
+	"rule-ai": t("规则·AI 审批"),
+	"rule-ask": t("规则·询问用户"),
 };
+
+/** What a rule mode does with a command that matched, as the switch under 规则模式 says. */
+export const SENTINEL_RULE_MODE_ACTION_LABELS: Record<SentinelRuleMode, string> = {
+	"rule-block": t("拦截"),
+	"rule-ai": t("AI 审批"),
+	"rule-ask": t("询问用户"),
+};
+
+/** The rule mode 规则模式 leads to when nothing more specific is known. */
+export const DEFAULT_RULE_MODE: SentinelRuleMode = "rule-block";
+
+/** The four entries of the mode switch; the three rule modes sit under `rule`. */
+export type SentinelModeFamily = "review" | "ai" | "auto" | "rule";
+
+export const SENTINEL_MODE_FAMILIES: readonly SentinelModeFamily[] = ["review", "ai", "auto", "rule"];
+
+export const SENTINEL_MODE_FAMILY_LABELS: Record<SentinelModeFamily, string> = {
+	review: t("审批模式"),
+	ai: t("AI 审批"),
+	auto: t("自动执行"),
+	rule: t("规则模式"),
+};
+
+export function isRuleMode(mode: SentinelMode | null | undefined): mode is SentinelRuleMode {
+	return mode === "rule-block" || mode === "rule-ai" || mode === "rule-ask";
+}
+
+/** Which entry of the mode switch a mode sits under. */
+export function modeFamily(mode: SentinelMode): SentinelModeFamily {
+	return isRuleMode(mode) ? "rule" : mode;
+}
 
 /**
  * Every page the console can show in the content area. The sider navigates
@@ -28,6 +75,7 @@ export type SentinelPageId =
 	| "dashboard"
 	| "chat"
 	| "projects"
+	| "executors"
 	| "proxies"
 	| "vulns"
 	| "reports"
@@ -39,6 +87,7 @@ export type SentinelPageId =
 	| "container-security"
 	| "webfuzz"
 	| "pocs"
+	| "playbooks"
 	| "codeintel"
 	| "threatintel"
 	| "apimodels"
@@ -52,7 +101,10 @@ export type SentinelPageId =
 	| "settings.supervisor"
 	| "settings.notify"
 	| "settings.permissions"
+	| "settings.rules"
 	| "settings.environment"
+	| "settings.network-tools"
+	| "settings.hosts"
 	| "settings.security"
 	| "settings.presets"
 	| "settings.pocs"
@@ -97,6 +149,7 @@ export interface SentinelTerminalSession {
 	status: "running" | "exited";
 	projectId: string;
 	projectName: string;
+	/** Empty for a local executor terminal. */
 	container: string;
 	cols: number;
 	rows: number;
@@ -189,7 +242,17 @@ export interface SentinelModelConfig {
 }
 
 /** The jobs a model can be assigned to. */
-export type SentinelModelRoleName = "main" | "judge" | "reviewer" | "supervisor" | "commander" | "monitor" | "workprocess" | "guard";
+export type SentinelModelRoleName =
+	| "main"
+	| "judge"
+	| "reviewer"
+	| "supervisor"
+	| "commander"
+	| "executor"
+	| "verifier"
+	| "monitor"
+	| "workprocess"
+	| "guard";
 
 /** One row of the model library. The key itself never leaves the server. */
 export interface SentinelModelEntryView {
@@ -275,6 +338,8 @@ export interface SentinelModelLibraryView {
 		reviewer: string;
 		supervisor: string;
 		commander: string;
+		executor: string;
+		verifier: string;
 		monitor: string;
 		workprocess: string;
 		guard: string;
@@ -286,6 +351,8 @@ export interface SentinelModelLibraryView {
 		reviewer: SentinelResolvedModelView | null;
 		supervisor: SentinelResolvedModelView | null;
 		commander: SentinelResolvedModelView | null;
+		executor: SentinelResolvedModelView | null;
+		verifier: SentinelResolvedModelView | null;
 		monitor: SentinelResolvedModelView | null;
 		workprocess: SentinelResolvedModelView | null;
 		guard: SentinelResolvedModelView | null;
@@ -316,10 +383,6 @@ export type SentinelPermissionKey =
 /** The switches of one agent; a missing entry means "not allowed". */
 export type SentinelPermissionSet = Record<SentinelPermissionKey, boolean>;
 
-export type SentinelCommanderPermissionKey = "bash" | "read";
-
-export type SentinelCommanderPermissionSet = Record<SentinelCommanderPermissionKey, boolean>;
-
 /** Per-plugin mount switches keyed by `${hostId}/${pluginId}`; absent means allowed. */
 export type SentinelPluginPermissionMap = Record<string, boolean>;
 
@@ -331,7 +394,6 @@ export interface SentinelAgentPluginPermissions {
 export interface SentinelPermissionsConfig {
 	main: SentinelPermissionSet;
 	subagent: SentinelPermissionSet;
-	commander: SentinelCommanderPermissionSet;
 	/** Turn budget before one sub-agent run is aborted. */
 	subagentMaxTurns: number;
 	/** Per-plugin mount switches, one set per agent. */
@@ -339,7 +401,6 @@ export interface SentinelPermissionsConfig {
 }
 
 export interface SentinelPermissionPreset {
-	commander: SentinelCommanderPermissionSet;
 	id: string;
 	label: string;
 	hint: string;
@@ -390,6 +451,41 @@ export interface SentinelApprovalRequest {
 	command: string;
 	cwd: string;
 	source?: string;
+	/** The dangerous-command rule the request matched; absent when the mode itself asked. */
+	rule?: SentinelApprovalRule;
+}
+
+/** The rule an approval request names: enough for the card to say why it asks. */
+export interface SentinelApprovalRule {
+	id: string;
+	title: string;
+	level: SentinelRuleLevel;
+}
+
+/** One executor: a Docker environment that one or more projects share. */
+export interface SentinelExecutorInfo {
+	id: string;
+	name: string;
+	kind: "container" | "local";
+	container: string;
+	state: "running" | "stopped" | "missing";
+	/** Created together with its only project; removed with it. */
+	auto?: boolean;
+	/** The operator stopped this executor container on purpose. */
+	manualStop: boolean;
+	/** How many projects are linked to this executor. */
+	projectCount: number;
+	/** Display names of the linked projects, for the executor row. */
+	projectNames: string[];
+	/** Persistent isolated gateway. */
+	gateway?: boolean;
+	/** Proxy profile: absent follows the default, null means none. */
+	proxyId?: string | null;
+	proxyName?: string | null;
+	proxyNode?: string;
+	proxyNodeName?: string | null;
+	/** Last successful exit-IP probe of the executor container. */
+	egressIp?: ProjectEgressIp | null;
 }
 
 export interface SentinelProjectInfo {
@@ -400,6 +496,16 @@ export interface SentinelProjectInfo {
 	storage?: ProjectStorageUsage;
 	/** Docker container executing this project's tools. */
 	container?: string | null;
+	/** Project directory inside the executor container (`/work/<hash>`); absent when it is `/work`. */
+	containerRoot?: string;
+	/** Executor (Docker environment) linked to this project. */
+	executorId?: string;
+	/** Built-in host executor for shared local projects. */
+	executorKind?: "container" | "local";
+	/** Executor display name, for the project row. */
+	executorName?: string;
+	/** How many projects share the linked executor. */
+	executorProjectCount?: number;
 	/** Sessions recorded for this project, counted from the session directory. */
 	sessionCount?: number;
 	/** Docker's view of the container: absent when there is no container at all. */
@@ -451,7 +557,7 @@ export interface SentinelGateDecision {
 	projectId: string | null;
 	projectName: string | null;
 	sessionId: string | null;
-	/** Which agent issued it: 主代理 / 子代理 / 工程任务「X」. */
+	/** Which agent issued it: 主代理 / 子代理 / 工程成员「@name」 (工程任务「X」 on records from before Swarm). */
 	source: string;
 	tool: string;
 	command: string;
@@ -502,6 +608,12 @@ export interface SentinelGateStats {
 	totalTokens: number;
 	last24h: number;
 	failures: number;
+	/**
+	 * Blocks written by a rule in rule mode. They are filed under `auto` with a
+	 * block verdict, so they count in `byApproval.auto` and `byDecision.block`
+	 * without being an allow or a person's rejection.
+	 */
+	ruleBlocks: number;
 	lastFailureAt: number | null;
 	lastSuccessAt: number | null;
 	lastError: string | null;
@@ -540,6 +652,159 @@ export interface SentinelGatekeeperView {
 	/** When the judge last answered; newer than `lastFailureAt` means it recovered. */
 	lastSuccessAt: number | null;
 	lastError: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Command rules (规则模式)
+// ---------------------------------------------------------------------------
+
+/**
+ * How dangerous a rule's command is. Among the rules a command matched, the one
+ * with the highest level is named to the model and the operator.
+ */
+export type SentinelRuleLevel = "critical" | "high" | "medium";
+
+/** How a custom rule compares itself with the command text. */
+export type SentinelRuleMatch = "exact" | "prefix" | "suffix" | "regex";
+
+/** The levels a rule may carry, most dangerous first. */
+export const SENTINEL_RULE_LEVELS: readonly SentinelRuleLevel[] = ["critical", "high", "medium"];
+
+/** The ways a custom rule can compare itself with the command text. */
+export const SENTINEL_RULE_MATCHES: readonly SentinelRuleMatch[] = ["exact", "prefix", "suffix", "regex"];
+
+export const SENTINEL_RULE_LEVEL_LABELS: Record<SentinelRuleLevel, string> = {
+	critical: t("严重"),
+	high: t("高危"),
+	medium: t("中危"),
+};
+
+/** Severity colours of the levels, for the tags on the rule table and the approval card. */
+export const SENTINEL_RULE_LEVEL_COLORS: Record<SentinelRuleLevel, string> = {
+	critical: "red",
+	high: "orange",
+	medium: "gold",
+};
+
+export const SENTINEL_RULE_MATCH_LABELS: Record<SentinelRuleMatch, string> = {
+	exact: t("完全匹配"),
+	prefix: t("开头匹配"),
+	suffix: t("结尾匹配"),
+	regex: t("正则匹配"),
+};
+
+/** One built-in rule as the settings page shows and edits it. */
+export interface SentinelCommandRuleView {
+	id: string;
+	/** What the rule is called, in the language of the console. */
+	title: string;
+	/** One sentence on what it matches. */
+	description: string;
+	level: SentinelRuleLevel;
+	enabled: boolean;
+}
+
+/** A rule the operator wrote, compared with the command as it was written. */
+export interface SentinelCustomCommandRule {
+	id: string;
+	title: string;
+	match: SentinelRuleMatch;
+	/** The text to compare, or the regular expression for `regex`. */
+	pattern: string;
+	level: SentinelRuleLevel;
+	enabled: boolean;
+}
+
+/**
+ * The rules of the rule modes: the built-in ones with the operator's changes
+ * applied, and the operator's own. They say what counts as dangerous; which
+ * rule mode is on says what happens to a match. When the browser saves this
+ * back, only `id` and `enabled` of a built-in row are kept.
+ */
+export interface SentinelCommandRules {
+	builtin: SentinelCommandRuleView[];
+	custom: SentinelCustomCommandRule[];
+}
+
+/** One rule a command matched. */
+export interface SentinelCommandRuleHit {
+	id: string;
+	title: string;
+	level: SentinelRuleLevel;
+	/** What in the command matched, in one sentence. */
+	reason: string;
+}
+
+/** The rules a command matched. Empty means every rule mode would simply run it. */
+export interface SentinelCommandRuleTestResult {
+	hits: SentinelCommandRuleHit[];
+}
+
+/**
+ * When a playbook is brought in. Every line of `all` must appear in the text of
+ * a tool call, and at least one line of `any` when `any` is not empty. A line
+ * is a keyword (not case-sensitive), `@` plus the name of a built-in signal, or
+ * `re:` plus a regular expression.
+ */
+export interface SentinelPlaybookMatch {
+	all: string[];
+	any: string[];
+}
+
+/** One playbook card: when it applies, the short hint, and the full text behind `playbook_read`. */
+export interface SentinelPlaybook {
+	id: string;
+	name: string;
+	/** One line on when the playbook applies; the supervisor reads it to judge relevance. */
+	when: string;
+	tags: string[];
+	match: SentinelPlaybookMatch;
+	/** What a hint carries: a few hundred characters at most. */
+	summary: string;
+	builtin: boolean;
+	/** A disabled card is neither hinted nor returned by `playbook_read`. */
+	enabled: boolean;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** A card with its body, as the 打法库 page edits it. */
+export interface SentinelPlaybookView extends SentinelPlaybook {
+	text: string;
+	/** The body file is gone; the card can still be edited and will write a new one. */
+	textMissing: boolean;
+}
+
+/** What the 打法库 page sends to create a card, or to update the one with `id`. */
+export interface SentinelPlaybookSave {
+	id?: string;
+	name: string;
+	when: string;
+	tags?: string[];
+	match: SentinelPlaybookMatch;
+	summary: string;
+	text: string;
+	/** Defaults to true on create, and to the stored value on update. */
+	enabled?: boolean;
+}
+
+/** One card a piece of text matched in the 打法库 page's try-out box. */
+export interface SentinelPlaybookTestHit {
+	id: string;
+	name: string;
+	/** The text around the first condition that matched, so the operator sees why. */
+	evidence: string;
+}
+
+export interface SentinelPlaybookTestResult {
+	hits: SentinelPlaybookTestHit[];
+}
+
+/** A built-in signal a trigger names with `@`. The patterns stay in the console; only names and labels are sent. */
+export interface SentinelPlaybookSignal {
+	name: string;
+	/** What it recognises, in the console's language. */
+	label: string;
 }
 
 export const SENTINEL_GATE_DECISION_LABELS: Record<SentinelGateDecisionKind, string> = {
@@ -1436,7 +1701,9 @@ export type SentinelSupervisorTrigger =
 	| "no-progress"
 	| "error-streak"
 	| "manual"
-	| "settled";
+	| "settled"
+	/** A tool call matched a playbook card the supervisor has not judged yet. */
+	| "knowledge-cue";
 export type SentinelSupervisorAdviceStatus = "pending" | "sent" | "ignored";
 
 /** A strategy selected for one conversation: a preset base or a saved custom strategy. */
@@ -1460,13 +1727,6 @@ export interface SentinelSupervisorConfig {
 	longToolCallMs: number;
 	timeoutMs: number;
 	redactSecrets: boolean;
-	/**
-	 * Task-level analyses one engine may spend per hour, across all of its
-	 * workers. Reaching it downgrades the rest of the hour to observation.
-	 */
-	engineTaskEpisodesPerHour: number;
-	/** Cross-task analyses one engine may spend per hour. */
-	engineAnalysesPerHour: number;
 	defaultStrategy: SentinelSupervisorStrategy;
 	/** Ordered default selection for a new conversation; can contain several strategies. */
 	defaultStrategies?: SentinelSupervisorStrategyRef[];
@@ -1534,8 +1794,22 @@ export interface SentinelSupervisorEpisode {
 	usage: SentinelSupervisorUsage | null;
 	error: string | null;
 	durationMs: number;
+	/** The playbook cards this episode offered the supervisor; absent on episodes older than playbooks. */
+	knowledgeCandidates?: string[];
+	/** The offered cards the supervisor judged relevant to what the agent is doing. */
+	knowledge?: string[];
 }
 
+/** The playbook card a knowledge hint names. */
+export interface SentinelSupervisorAdvicePlaybook {
+	id: string;
+	name: string;
+}
+
+/**
+ * One intervention record, whether auto-sent or awaiting operator confirmation.
+ * A knowledge hint is an advice record too; only a hint carries `playbooks`.
+ */
 export interface SentinelSupervisorAdvice {
 	id: string;
 	sessionId: string;
@@ -1545,6 +1819,7 @@ export interface SentinelSupervisorAdvice {
 	status: SentinelSupervisorAdviceStatus;
 	text: string;
 	sentAt: number | null;
+	playbooks?: SentinelSupervisorAdvicePlaybook[];
 }
 
 export interface SentinelSupervisorState {
@@ -1656,83 +1931,6 @@ export interface SentinelSupervisorDetail {
 	episodes: SentinelSupervisorEpisode[];
 	logs: SentinelSupervisorLog[];
 	advice: SentinelSupervisorAdvice[];
-}
-
-// ---------------------------------------------------------------------------
-// 工程监督（Engineering supervision）
-// ---------------------------------------------------------------------------
-
-/**
- * Supervision settings of one engineering run. Turning it on arms task-level
- * supervision for every worker session of the engine — running ones included —
- * and starts the cross-task observer. Task sessions are unattended, so the
- * delivery default is `auto`.
- */
-export interface SentinelEngineSupervision {
-	enabled: boolean;
-	mode: SentinelSupervisorMode;
-	delivery: SentinelSupervisorDelivery;
-	/** Strategies applied to every task session and to the cross-task observer. */
-	strategies: SentinelSupervisorStrategyRef[];
-	/** Operator note, capped at 200 characters. */
-	note: string;
-}
-
-/** What the cross-task observer concluded about the whole run. */
-export interface SentinelEngineSupervisionState {
-	progress: SentinelSupervisorProgress;
-	/** One sentence on how the run as a whole is going. */
-	summary: string;
-	/** Cross-task observations, e.g. two tasks testing the same endpoint. */
-	findings: string[];
-	/** Work the observer believes is being repeated across tasks. */
-	duplicateWork: string[];
-	/** What the commander should consider next. */
-	nextActions: string[];
-}
-
-/** Who an engine-level piece of advice is for. */
-export type SentinelEngineSupervisionTarget = "commander" | "task";
-
-/** Why the observer spoke up. */
-export type SentinelEngineSupervisionKind = "duplicate" | "off-track" | "rethink" | "wrap-up" | "other";
-
-export interface SentinelEngineSupervisionAdvice {
-	id: string;
-	engineId: string;
-	at: number;
-	target: SentinelEngineSupervisionTarget;
-	/** The task the advice is about; null for the commander. */
-	taskId: string | null;
-	kind: SentinelEngineSupervisionKind;
-	text: string;
-	status: SentinelSupervisorAdviceStatus;
-	sentAt: number | null;
-}
-
-export type SentinelEngineSupervisionStatus = "idle" | "running" | "error";
-
-/** Live view of one engine's supervision, pushed on every change. */
-export interface SentinelEngineSupervisionView {
-	engineId: string;
-	enabled: boolean;
-	mode: SentinelSupervisorMode;
-	delivery: SentinelSupervisorDelivery;
-	strategies: SentinelSupervisorStrategyRef[];
-	note: string;
-	status: SentinelEngineSupervisionStatus;
-	/** An analysis is in flight. */
-	running: boolean;
-	lastAnalysisAt: number | null;
-	analysisCount: number;
-	usage: SentinelSupervisorUsage;
-	state: SentinelEngineSupervisionState;
-	/** Newest first, bounded. */
-	advice: SentinelEngineSupervisionAdvice[];
-	lastError: string | null;
-	/** Analyses spent in the current hour, against the hourly limit. */
-	budget: { used: number; limit: number };
-	model: SentinelResolvedModelView | null;
 }
 
 export interface SentinelStateSnapshot {
@@ -2005,8 +2203,14 @@ export type SentinelClientMessage =
 	| { type: "test_notify"; target: SentinelNotifyTarget }
 	| { type: "get_stats" }
 	| { type: "list_projects" }
-	/** `proxyId` absent follows the default on the 代理 page, `null` means none. */
-	| { type: "add_project"; name: string; proxyId?: string | null; proxyNode?: string }
+	/** `executorId` links the project to an existing executor; absent creates one for it. */
+	| {
+			type: "add_project";
+			name: string;
+			proxyId?: string | null;
+			proxyNode?: string;
+			executorId?: string;
+	  }
 	/** What a removal covers: the container only, or the project and its data. */
 	| { type: "remove_project"; id: string; confirmName: string; scope: "container" | "data" }
 	/** Stop the container deliberately: it stays, but using the project needs an explicit start. */
@@ -2016,6 +2220,26 @@ export type SentinelClientMessage =
 	/** Replace a project's container so changed settings (network mode) apply. */
 	| { type: "recreate_project"; id: string }
 	| { type: "switch_project"; id: string }
+	/** Replace the project's executor container so changed settings apply. */
+	| { type: "recreate_executor"; id: string }
+	| { type: "stop_executor"; id: string }
+	| { type: "start_executor"; id: string }
+	| { type: "list_executors" }
+	/** `name` plus optional proxy; creates a Docker environment with no projects yet. */
+	| {
+			type: "add_executor";
+			name: string;
+			proxyId?: string | null;
+			proxyNode?: string;
+	  }
+	| { type: "rename_executor"; id: string; name: string }
+	| { type: "remove_executor"; id: string; confirmName: string }
+	/** Set or clear one executor's proxy; `proxyId` absent clears it. */
+	| { type: "set_executor_proxy"; executorId: string; proxyId?: string | null; proxyNode?: string }
+	/** Move a running executor's node now, and record the choice for later. */
+	| { type: "switch_executor_node"; executorId: string; nodeTag: string }
+	/** Re-link a project to another executor without moving its work directory. */
+	| { type: "set_project_executor"; projectId: string; executorId: string }
 	| { type: "list_files"; path: string }
 	| { type: "read_file"; path: string }
 	| { type: "write_file"; path: string; text: string }
@@ -2062,6 +2286,16 @@ export type SentinelClientMessage =
 	 * severity and CVSS are left for the operator to change afterwards.
 	 */
 	| { type: "retest_vulns"; ids: string[] }
+	/**
+	 * Run a record's POC in its project's container, in a process of its own. A run
+	 * of it that is already going is joined instead of started twice. `cols` and
+	 * `rows` are the size of the terminal the output is shown in.
+	 */
+	| { type: "run_vuln_poc"; id: string; cols: number; rows: number }
+	/** Input for a running POC, as typed: a question the script asks is answered with it. */
+	| { type: "vuln_poc_input"; runId: string; data: string }
+	/** Stop a running POC: an interrupt first, a kill if the script does not end. */
+	| { type: "stop_vuln_poc"; runId: string }
 	| { type: "list_pocs"; filters?: SentinelPocFilters; page?: number; pageSize?: number }
 	| { type: "get_poc"; id: string }
 	| { type: "delete_poc"; id: string }
@@ -2155,7 +2389,7 @@ export type SentinelClientMessage =
 	| { type: "save_websearch_key"; key: SentinelWebSearchKeyInput }
 	| { type: "delete_websearch_key"; id: string }
 	| { type: "set_websearch_query_limit"; limit: number }
-	| { type: "test_websearch_key"; id?: string; key?: string }
+	| { type: "test_websearch_key"; id?: string; key?: string; provider?: SentinelWebSearchProvider }
 	| { type: "get_mcp_servers" }
 	| { type: "save_mcp_server"; server: SentinelMcpServerInput }
 	| { type: "delete_mcp_server"; name: string }
@@ -2218,8 +2452,11 @@ export type SentinelClientMessage =
 	| { type: "engine_cancel_schedule"; id: string }
 	| { type: "engine_delete"; id: string }
 	| { type: "engine_add_targets"; id: string; targets: string }
-	| { type: "engine_steer_commander"; id: string; text: string }
-	| { type: "engine_abort_task"; taskId: string }
+	| { type: "engine_steer_coordinator"; id: string; text: string }
+	| { type: "engine_board"; id: string }
+	| { type: "engine_member_events"; memberId: string }
+	| { type: "engine_local_board"; memberId: string }
+	| { type: "engine_open_member_session"; memberId: string }
 	| { type: "engine_task_events"; taskId: string }
 	| { type: "engine_open_task_session"; taskId: string }
 	| { type: "engine_commander_events"; id: string }
@@ -2250,8 +2487,19 @@ export type SentinelClientMessage =
 	| { type: "export_presets"; ids?: string[] }
 	| { type: "import_presets"; content: string }
 	| { type: "get_gatekeeper_config" }
+	| { type: "get_command_rules" }
 	| { type: "set_ui_language"; language: UiLanguage }
 	| { type: "save_gatekeeper_config"; config: SentinelGatekeeperConfig }
+	/** Replaces the rules and their settings; only what differs from the defaults is stored. */
+	| { type: "save_command_rules"; rules: SentinelCommandRules }
+	/** Runs one command past the stored rules and reports what would happen; nothing is executed. */
+	| { type: "test_command_rules"; command: string }
+	| { type: "get_playbooks" }
+	/** Creates a playbook card, or replaces the one with `id`. */
+	| { type: "save_playbook"; playbook: SentinelPlaybookSave }
+	| { type: "delete_playbook"; id: string }
+	/** Runs a piece of text past the stored cards' triggers; nothing is executed and no hint is sent. */
+	| { type: "test_playbooks"; text: string }
 	| { type: "test_judge"; concurrency?: number }
 	| { type: "gate_audit_query"; filter?: SentinelGateFilter; page?: number; pageSize?: number }
 	| { type: "gate_audit_stats"; filter?: SentinelGateFilter }
@@ -2297,17 +2545,6 @@ export type SentinelClientMessage =
 	| { type: "supervisor_advice_action"; id: string; action: "send" | "ignore" }
 	| { type: "save_supervisor_config"; config: SentinelSupervisorConfig }
 	| { type: "test_supervisor" }
-	/**
-	 * Turn engineering supervision on, off, or change its settings. null turns
-	 * it off: every worker session of the engine stops collecting and the
-	 * cross-task observer goes idle.
-	 */
-	| { type: "engine_supervision_set"; engineId: string; supervision: SentinelEngineSupervision | null }
-	/** Analyze the whole run now, regardless of the timer and the hourly budget. */
-	| { type: "engine_supervision_run_now"; engineId: string }
-	/** Every engine's supervision view; sent on connect and on request. */
-	| { type: "engine_supervision_state" }
-	| { type: "engine_supervision_advice_action"; engineId: string; id: string; action: "send" | "ignore" }
 	/** Start business modeling in the viewed session: it only sends the modeling instruction to the agent. */
 	| { type: "start_modeling" }
 	| { type: "end_modeling" }
@@ -2343,20 +2580,20 @@ export type SentinelClientMessage =
 	| { type: "engine_set_gate_mode"; id: string; gateMode: SentinelEngineGateMode }
 	/**
 	 * Replace this engine's preset whitelist. An empty list means "no restriction":
-	 * the commander may use any enabled preset.
+	 * the coordinator may give any enabled preset to a member.
 	 */
 	| { type: "engine_set_presets"; id: string; presetIds: string[] }
 	/**
-	 * Whether the commander may leave a task without a preset, running it as the
-	 * default agent. False means every dispatch must name one of the allowed
-	 * presets, and a dispatch that names none is refused with the list of choices.
+	 * Whether a member may be added without a preset, running as the default
+	 * agent. False means every member must be given one of the allowed presets,
+	 * and adding one without it is refused with the list of choices.
 	 */
 	| { type: "engine_set_preset_optional"; id: string; optional: boolean }
 	/**
 	 * Replace the template the engine's final report is written against; the
 	 * template's kind says whether the report is a Markdown document or a web
 	 * page. Refused while the engine runs or after it finished: a running
-	 * commander already holds its template, and a finished report has been written.
+	 * coordinator already holds its template, and a finished report has been written.
 	 */
 	| { type: "engine_set_report_template"; id: string; templateId: string };
 
@@ -2391,6 +2628,7 @@ export type SentinelServerMessage =
 	| { type: "notify_test_result"; result: SentinelTestResult }
 	| { type: "stats"; stats: SentinelStatsView }
 	| { type: "projects"; projects: SentinelProjectInfo[]; activeProjectId: string | null }
+	| { type: "executors"; executors: SentinelExecutorInfo[]; error?: string }
 	| { type: "files"; path: string; entries: SentinelFileEntry[] }
 	| { type: "file_preview"; preview: SentinelFilePreview }
 	| { type: "file_download"; path: string; size: number; data: string; mimeType: string }
@@ -2437,6 +2675,26 @@ export type SentinelServerMessage =
 	| { type: "vuln_review_result"; id: string; ok: boolean; error?: string }
 	/** A retest conversation was opened for these findings and its run has started. */
 	| { type: "vuln_retest_started"; sessionId: string; sessionPath: string; ids: string[]; count: number }
+	/**
+	 * A POC's process is running. It goes to every console, so one already showing
+	 * the record's run follows it. `command` is the record's command as it runs,
+	 * pointing at the copy of the script this run wrote; `replay` is the output a
+	 * run that was already going has produced so far.
+	 */
+	| {
+			type: "vuln_poc_started";
+			runId: string;
+			vulnId: string;
+			command: string;
+			cwd: string;
+			startedAt: number;
+			replay?: string;
+	  }
+	/** `run_vuln_poc` could not start anything, and nothing is running for the record. */
+	| { type: "vuln_poc_failed"; id: string; error: string }
+	| { type: "vuln_poc_output"; runId: string; data: string }
+	/** A POC's process ended. `stopped` says the operator ended it, not the script. */
+	| { type: "vuln_poc_exit"; runId: string; code: number | null; durationMs: number; stopped: boolean }
 	| {
 			type: "assets";
 			items: SentinelAssetSummary[];
@@ -2482,6 +2740,7 @@ export type SentinelServerMessage =
 	| { type: "singbox_pull_log"; line: string }
 	| { type: "singbox_pull_result"; ok: boolean; error?: string }
 	| { type: "project_proxy_saved"; projectId: string; error?: string; applied?: boolean }
+	| { type: "executor_proxy_saved"; executorId: string; error?: string; applied?: boolean }
 	| { type: "asset_config"; config: SentinelAssetConfigView }
 	| { type: "asset_test_result"; platform: SentinelAssetPlatform; result: SentinelTestResult }
 	| { type: "websearch_config"; config: SentinelWebSearchConfigView }
@@ -2497,8 +2756,12 @@ export type SentinelServerMessage =
 	| { type: "plugin_ui_result"; requestId: string; ok: boolean; result?: unknown; error?: string }
 	| { type: "engines"; engines: SentinelEngine[] }
 	| { type: "engine_update"; engine: SentinelEngine }
+	| { type: "engine_post"; engineId: string; post: SentinelSwarmPost }
+	| { type: "engine_board"; board: SentinelSwarmBoardSnapshot }
+	| { type: "engine_member_event"; memberId: string; event: SentinelSubagentEvent }
+	| { type: "engine_member_events"; memberId: string; events: SentinelSubagentEvent[] }
+	| { type: "engine_local_board"; memberId: string; boards: SentinelSwarmLocalBoard[] }
 	| { type: "engine_commander_event"; engineId: string; event: SentinelSubagentEvent }
-	| { type: "engine_task_event"; taskId: string; event: SentinelSubagentEvent }
 	| { type: "engine_task_events"; taskId: string; events: SentinelSubagentEvent[] }
 	| { type: "engine_commander_events"; id: string; events: SentinelSubagentEvent[] }
 	| { type: "engine_report"; id: string; markdown: string; filename: string }
@@ -2516,6 +2779,12 @@ export type SentinelServerMessage =
 			error?: string;
 	  }
 	| { type: "gatekeeper_config"; config: SentinelGatekeeperConfig }
+	| { type: "command_rules"; rules: SentinelCommandRules }
+	/** The answer to `test_command_rules`: what the stored rules make of that command. */
+	| { type: "command_rules_test_result"; result: SentinelCommandRuleTestResult }
+	| { type: "playbooks"; playbooks: SentinelPlaybookView[]; signals: SentinelPlaybookSignal[] }
+	/** The answer to `test_playbooks`: the cards whose triggers the text matched. */
+	| { type: "playbooks_test_result"; result: SentinelPlaybookTestResult }
 	| { type: "ui_config"; language: UiLanguage }
 	| { type: "judge_test_result"; result: SentinelTestResult; raw?: string; load?: SentinelJudgeLoadReport }
 	| { type: "gate_audit"; page: SentinelGatePage }
@@ -2560,9 +2829,6 @@ export type SentinelServerMessage =
 			error?: string;
 	  }
 	| { type: "supervisor_test_result"; result: SentinelTestResult; raw?: string }
-	/** One engine's supervision changed; null means the run has none. */
-	| { type: "engine_supervision"; engineId: string; view: SentinelEngineSupervisionView | null }
-	| { type: "engine_supervision_list"; views: SentinelEngineSupervisionView[] }
 	| { type: "error"; message: string };
 
 /**
@@ -2636,12 +2902,22 @@ export interface SentinelAssetPlatformInput {
 	baseUrl?: string;
 }
 
-/** One Tavily pool key as the settings screen shows it; the key never leaves the host. */
+/** Web-search providers that can coexist in the key pool. */
+export type SentinelWebSearchProvider = "tavily" | "deepseek";
+
+/**
+ * Web-search key-pool configuration. The pool can mix Tavily and DeepSeek keys
+ * and rotates them by remaining credits/quota, so the view is a list rather
+ * than a fixed platform row.
+ */
 export interface SentinelWebSearchKeyView {
 	id: string;
 	label: string;
+	/** Which service serves this key. */
+	provider: SentinelWebSearchProvider;
 	enabled: boolean;
 	hasKey: boolean;
+	/** Whether the last test or call succeeded; informational only and never gates mounting. */
 	verified: boolean;
 	status: SentinelAssetStatus;
 	/** Last 4 characters of the stored key, so rows can be told apart. */
@@ -2654,13 +2930,16 @@ export interface SentinelWebSearchConfigView {
 	keys: SentinelWebSearchKeyView[];
 	/** Queries one session may send; 0 means unlimited. */
 	sessionQueryLimit: number;
+	/** How many keys are usable right now (enabled and keyed). */
 	usable: number;
 }
 
-/** Add or update one pool key. An absent id adds; a replaced key un-verifies it. */
+/** Add or update one pool key. An absent id adds; a replaced key clears its last status. */
 export interface SentinelWebSearchKeyInput {
 	id?: string;
 	label: string;
+	/** Which service serves the key; omitted keeps the stored provider or defaults to tavily. */
+	provider?: SentinelWebSearchProvider;
 	/** null keeps the stored secret; omitted on add is an error. */
 	key?: string | null;
 	enabled: boolean;
@@ -3247,11 +3526,267 @@ export type SessionEventView =
 
 export type SentinelEngineStatus = "scheduled" | "running" | "paused" | "completed" | "stopped";
 
+export type SentinelEngineArchitecture = "swarm" | "legacy";
+
+/** "engagement" is a penetration-testing run (工程); "team" is a generic swarm team (蜂群). */
+export type SentinelEngineKind = "engagement" | "team";
+
+export type SentinelSwarmMemberRole = "coordinator" | "executor" | "verifier";
+
+export type SentinelSwarmMemberStatus = "working" | "waiting" | "removed";
+
+export type SentinelSwarmMemberStateReason =
+	| "idle"
+	| "working"
+	| "queued_slot"
+	| "paused"
+	| "model_error"
+	| "quota_error"
+	| "budget_exhausted"
+	| "removed"
+	| "stopped";
+
+export interface SentinelSwarmMember {
+	id: string;
+	engineId: string;
+	role: SentinelSwarmMemberRole;
+	name: string;
+	handle: string;
+	groupName: string | null;
+	presetId: string | null;
+	presetName: string | null;
+	workspace: string | null;
+	sessionId: string | null;
+	status: SentinelSwarmMemberStatus;
+	stateReason: SentinelSwarmMemberStateReason;
+	stateDetail: string | null;
+	lastPostSeq: number | null;
+	usage: SentinelGoalUsage | null;
+	vulns: number;
+	createdAt: number;
+	updatedAt: number;
+	removedAt: number | null;
+}
+
+export type SentinelSwarmAuthorRole = "coordinator" | "executor" | "verifier" | "operator" | "system";
+
+export type SentinelSwarmPostKind =
+	| "brief"
+	| "message"
+	| "assignment"
+	| "artifact"
+	| "review"
+	| "steering"
+	| "system";
+
+export type SentinelSwarmMentionKind = "member" | "group" | "all";
+
+export interface SentinelSwarmMention {
+	raw: string;
+	kind: SentinelSwarmMentionKind;
+	target: string;
+	memberIds: string[];
+}
+
+export interface SentinelSwarmEvidenceRef {
+	kind: "file" | "vuln" | "asset" | "command" | "url" | "session" | "other";
+	ref: string;
+	label?: string;
+}
+
+export interface SentinelSwarmPost {
+	id: string;
+	engineId: string;
+	seq: number;
+	authorMemberId: string | null;
+	authorName: string;
+	authorRole: SentinelSwarmAuthorRole;
+	kind: SentinelSwarmPostKind;
+	mentions: SentinelSwarmMention[];
+	body: string;
+	evidenceRefs: SentinelSwarmEvidenceRef[];
+	assignmentId: string | null;
+	artifactId: string | null;
+	reviewId: string | null;
+	createdAt: number;
+}
+
+export type SentinelSwarmDeliveryStatus = "pending" | "delivered" | "acked" | "skipped";
+
+export interface SentinelSwarmDelivery {
+	id: string;
+	engineId: string;
+	postId: string;
+	postSeq: number;
+	recipientMemberId: string;
+	status: SentinelSwarmDeliveryStatus;
+	createdAt: number;
+	deliveredAt: number | null;
+	ackedAt: number | null;
+}
+
+export type SentinelSwarmObjectSource = "target" | "assignment" | "tool" | "manual";
+
+export interface SentinelSwarmObject {
+	id: string;
+	engineId: string;
+	/** Open vocabulary, e.g. general, host, service, repository, document, account. */
+	kind: string;
+	label: string;
+	ref: string | null;
+	note: string | null;
+	assetId: string | null;
+	source: SentinelSwarmObjectSource;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export type SentinelSwarmAssignmentStatus =
+	| "assigned"
+	| "in_progress"
+	| "submitted"
+	| "in_review"
+	| "approved"
+	| "rework_required"
+	| "insufficient_evidence"
+	| "cancelled";
+
+export interface SentinelSwarmAssignment {
+	id: string;
+	engineId: string;
+	seq: number;
+	title: string;
+	objective: string;
+	target: string | null;
+	objectId: string | null;
+	kind: string;
+	ownerMemberId: string;
+	ownerName: string;
+	verifierMemberId: string | null;
+	verifierName: string | null;
+	scopeRules: string;
+	criteria: string[];
+	requiresReview: boolean;
+	sourceArtifactId: string | null;
+	sourceReviewId: string | null;
+	status: SentinelSwarmAssignmentStatus;
+	latestArtifactId: string | null;
+	latestReviewId: string | null;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export type SentinelSwarmArtifactStatus =
+	| "submitted"
+	| "approved"
+	| "rework_required"
+	| "insufficient_evidence"
+	| "superseded";
+
+export type SentinelSwarmArtifactKind = "general" | "finding" | "profile" | "record";
+
+export interface SentinelSwarmArtifact {
+	id: string;
+	engineId: string;
+	assignmentId: string;
+	version: number;
+	kind: SentinelSwarmArtifactKind;
+	authorMemberId: string;
+	authorName: string;
+	summary: string;
+	conclusion: string;
+	evidenceRefs: SentinelSwarmEvidenceRef[];
+	status: SentinelSwarmArtifactStatus;
+	createdAt: number;
+}
+
+export type SentinelSwarmReviewVerdict = "approved" | "rework_required" | "insufficient_evidence";
+
+export interface SentinelSwarmReview {
+	id: string;
+	engineId: string;
+	assignmentId: string;
+	artifactId: string;
+	artifactVersion: number;
+	verifierMemberId: string;
+	verifierName: string;
+	verdict: SentinelSwarmReviewVerdict;
+	summary: string;
+	issues: string[];
+	checkedEvidence: SentinelSwarmEvidenceRef[];
+	createdAt: number;
+}
+
+export interface SentinelSwarmResourceLock {
+	engineId: string;
+	resourceKey: string;
+	ownerMemberId: string;
+	ownerName: string;
+	assignmentId: string | null;
+	acquiredAt: number;
+}
+
+/** Primitive kinds stored on an executor's private local blackboard. */
+export type SentinelSwarmLocalBoardItemKind = "fact" | "intent" | "dead_end" | "hint";
+
+/** One keyed entry on a private local blackboard. */
+export interface SentinelSwarmLocalBoardItem {
+	key: string;
+	content: string;
+	createdAt: number;
+	updatedAt: number;
+	/** Intent only: `blocked` waits on the facts named in `requires`; omitted reads as `open`. */
+	status?: "open" | "blocked";
+	/** Intent only: fact keys this intent waits on (max 8, normalized). Omitted reads as empty. */
+	requires?: string[];
+	/** Provenance: manual (omitted), auto-captured by the engine, or inherited via fork/transfer. */
+	source?: "manual" | "auto" | "fork";
+}
+
+/**
+ * An executor's private local blackboard for one assignment. Isolated from the
+ * shared blackboard: never broadcast, never wakes members, and only readable by
+ * the owning executor and its local sub-agents.
+ */
+export interface SentinelSwarmLocalBoard {
+	engineId: string;
+	memberId: string;
+	assignmentId: string;
+	goal: string;
+	origin: string;
+	facts: SentinelSwarmLocalBoardItem[];
+	intents: SentinelSwarmLocalBoardItem[];
+	deadEnds: SentinelSwarmLocalBoardItem[];
+	hints: SentinelSwarmLocalBoardItem[];
+	revision: number;
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** One asset a Swarm run's members reported or tested, with the members it is credited to. */
+export interface SentinelSwarmAssetOutput {
+	asset: SentinelAssetSummary;
+	/** Member ids: the reporter when this run first reported it, plus members whose timeline records name them. */
+	memberIds: string[];
+}
+
+export interface SentinelSwarmBoardSnapshot {
+	engineId: string;
+	posts: SentinelSwarmPost[];
+	deliveries: SentinelSwarmDelivery[];
+	locks: SentinelSwarmResourceLock[];
+	/** Findings this run's members submitted to the vulnerability hub; recycled records are excluded. */
+	vulns: SentinelVulnSummary[];
+	/** Assets this run's members reported or tested, with their member attribution. */
+	assets: SentinelSwarmAssetOutput[];
+}
+
 /**
  * How an engine's workers get their commands approved. Engineering mode is
- * unattended, so `review` is not offered.
+ * unattended, so `review` is not offered; a match that would need the operator
+ * blocks, so `rule-ask` is not offered either.
  */
-export type SentinelEngineGateMode = "auto" | "ai";
+export type SentinelEngineGateMode = "auto" | "ai" | "rule-block" | "rule-ai";
 
 export type SentinelEngineTaskStatus = "queued" | "running" | "done" | "failed" | "blocked" | "aborted" | "paused";
 
@@ -3352,17 +3887,66 @@ export interface SentinelEngineCapabilities {
 	ios: boolean;
 	/** Worker sessions may read the project's credentials through the credential tools. */
 	credentials: boolean;
+	/** Private per-executor local blackboard (local_board tool + digest + mirror). Defaults true. */
+	localBoard: boolean;
+}
+
+export type SentinelTeamGoalStatus = "active" | "completed" | "blocked";
+
+export type SentinelTeamGoalPauseReason = "limit" | "no-progress";
+
+export interface SentinelTeamGoalProgress {
+	done: string[];
+	todo: string[];
+	blockers: string[];
+}
+
+export interface SentinelTeamGoalCriterionResult {
+	criterion: string;
+	met: boolean;
+	evidence: string;
+}
+
+export interface SentinelTeamGoalCompletion {
+	summary: string;
+	evidence: string[];
+	criteria: SentinelTeamGoalCriterionResult[];
+	at: number;
+}
+
+export interface SentinelTeamGoalBlocked {
+	reason: string;
+	evidence: string[];
+	at: number;
+}
+
+export interface SentinelTeamGoal {
+	id: string;
+	objective: string;
+	criteria: string[];
+	status: SentinelTeamGoalStatus;
+	roundsUsed: number;
+	noProgressStreak: number;
+	pauseReason?: SentinelTeamGoalPauseReason;
+	progress: SentinelTeamGoalProgress;
+	completion?: SentinelTeamGoalCompletion;
+	blocked?: SentinelTeamGoalBlocked;
+	createdAt: number;
+	updatedAt: number;
+	endedAt?: number;
 }
 
 export interface SentinelEngine {
-	/**
-	 * The template the final report is written against, frozen when the engine was
-	 * created or its template last changed; a Markdown template or an HTML one,
-	 * and its kind is what the report is. Null on a run from before templates
-	 * were required, which cannot start until one is chosen.
-	 */
+	/** Frozen report template; null on a team without one (conclusion only) or a pre-template engagement. */
 	reportTemplate?: AnyReportTemplateSnapshot | null;
 	id: string;
+	architecture: SentinelEngineArchitecture;
+	/** "engagement" is a penetration-testing run; "team" is a generic swarm team (蜂群). */
+	kind: SentinelEngineKind;
+	/** Task description of a "team" run; null for an engagement. */
+	brief: string | null;
+	/** Coordinator-only persistent Goal of a Swarm run; null before extraction or for a legacy run. */
+	goal: SentinelTeamGoal | null;
 	submissionSource?: string;
 	projectId: string;
 	projectName: string;
@@ -3371,38 +3955,26 @@ export interface SentinelEngine {
 	pauseNote: string | null;
 	targets: SentinelEngineTarget[];
 	doctrines: string[];
-	/**
-	 * Preset agents the commander may dispatch with. Empty means no restriction:
-	 * the brief lists every enabled preset. A non-empty list narrows the choice,
-	 * and `dispatch_task` refuses a preset outside it.
-	 */
 	presetIds: string[];
-	/**
-	 * Whether a task may run without a preset, as the default agent. True is how
-	 * every engine behaved before this switch existed, and it stays the default.
-	 * False makes `dispatch_task` refuse a dispatch that names no preset, so every
-	 * worker runs under an identity the operator allowed.
-	 */
 	presetOptional: boolean;
+	/** Whether independent verifiers and reviews are enabled for this run; omitted/old records mean enabled. */
+	verifiersEnabled?: boolean;
 	limits: SentinelEngineLimits;
-	/** How this engine's worker commands are gated; see SentinelEngineGateMode. */
 	gateMode: SentinelEngineGateMode;
-	/** What this run's worker sessions may mount; all off before these switches existed. */
 	capabilities: SentinelEngineCapabilities;
-	/**
-	 * Supervision of this run: task-level observation of every worker session
-	 * plus the cross-task observer. null means supervision is off, which is how
-	 * every engine created before this switch behaved.
-	 */
-	supervision: SentinelEngineSupervision | null;
 	createdAt: number;
 	startedAt: number | null;
 	endedAt: number | null;
 	schedule: SentinelEngineSchedule | null;
 	report: string | null;
-	/** Completed report versions, oldest first. */
 	reportVersions: { version: number; createdAt: number }[];
 	reproduction?: CodeReproductionResult | null;
+	members: SentinelSwarmMember[];
+	objects: SentinelSwarmObject[];
+	assignments: SentinelSwarmAssignment[];
+	artifacts: SentinelSwarmArtifact[];
+	reviews: SentinelSwarmReview[];
+	postCount: number;
 	tasks: SentinelEngineTask[];
 }
 
@@ -3462,27 +4034,21 @@ export interface SentinelSessionPresetView {
 }
 
 export interface SentinelEngineCreateInput {
-	recordWorkLinks?: boolean;
-	/**
-	 * Names the template the final report is written against, of either kind; its
-	 * kind is what the report is. Required: no template is taken by default.
-	 */
-	reportTemplateId: string;
+	/** Omitted means "engagement"; "team" creates a generic swarm team (蜂群). */
+	kind?: SentinelEngineKind;
+	/** Task description, required for a "team" run. */
+	brief?: string;
+	/** Required for an engagement; optional for a team (omitted = save only the final conclusion). */
+	reportTemplateId?: string;
 	name: string;
-	targets: string;
-	doctrines: string[];
-	/** Preset agents the commander may use; empty or omitted means no restriction. */
+	targets?: string;
+	doctrines?: string[];
 	presetIds?: string[];
-	/** Whether a task may run without a preset; omitted means it may. */
 	presetOptional?: boolean;
+	/** Whether independent verifiers and reviews are enabled; omitted means enabled. */
+	verifiersEnabled?: boolean;
 	limits: SentinelEngineLimits;
 	gateMode?: SentinelEngineGateMode;
-	/** What the run's worker sessions may mount; every omitted switch is off. */
 	capabilities?: Partial<SentinelEngineCapabilities>;
 	schedule?: SentinelEngineScheduleInput;
-	/**
-	 * Supervision for this run, chosen while it is created. Omitted or null
-	 * leaves it off; the run's page can turn it on or change it at any time.
-	 */
-	supervision?: SentinelEngineSupervision | null;
 }

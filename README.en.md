@@ -1,6 +1,6 @@
 # Full Chain Sentinel System
 
-**English** | [简体中文](README.md) · **Version 2.3.8**
+**English** | [简体中文](README.md) · **Version 2.3.10**
 
 An authorized penetration-testing agent by Zhigong Shanfang Lab, built on [pi](https://github.com/earendil-works/pi). A bilingual web console brings Web, mini-program, and mobile testing together with project environments, approval, and evidence management.
 
@@ -29,7 +29,7 @@ Include **"全链哨兵"** in your greeting when joining.
 
 ### 1. Download and start
 
-Install and start Docker. Download the archive for your operating system and architecture from [Releases](https://github.com/zgsfsec/Full-Chain-Sentinel-System/releases).
+Install and start Docker when using container executors; the built-in local executor does not need a Docker image. Download the archive for your operating system and architecture from [Releases](https://github.com/zgsfsec/Full-Chain-Sentinel-System/releases).
 
 Linux x64 example:
 
@@ -46,7 +46,7 @@ On Windows, extract `sentinel-web-windows-x64.zip` and run `.\sentinel-web.exe` 
 
 Open the **complete entry URL** printed at startup. Create an account, accept the authorized-use statement, prepare the tool image under Settings → Environment, and add an endpoint and assign the main model under Settings → Models. Then create a project.
 
-New projects have a work container and a persistent gateway. Switching proxies does not recreate the work container.
+When creating a project, choose a container executor (a work container and persistent gateway; switching proxies does not recreate the work container) or the built-in **Local** executor. The local executor runs directly as the user running the pi service with the host shell and installed tools, shared by all local projects. It has no sandbox or rollback, does not restrict files or commands to the project directory, and has no proxy, traffic audit, MITM, container security monitoring, or container start/stop. Creating a local project or switching between executor kinds asks for risk confirmation first.
 
 Under Settings → Security, enable **Block private network connections** for the current project; it defaults off. This restricts container access to private networks, the host, other containers, and cloud metadata, with IP/CIDR, protocol, and port exceptions. Existing containers need an explicit rebuild to reduce privileges; `/work` survives, other installations do not. macOS, Linux, and Windows require Linux containers. See [security boundaries](docs/security.en.md).
 
@@ -82,7 +82,7 @@ Stream replies, reasoning, and tool activity; use conversation branches, files, 
 
 ### 3. Projects and proxies
 
-Projects isolate workspaces, containers, conversations, and findings. New projects use a Kali work container and persistent gateway. Manage SOCKS5/HTTP, subscriptions, WireGuard, and OpenVPN profiles and switch project exits at runtime.
+Projects isolate workspaces, conversations, and findings. New projects can use a Kali work container and persistent gateway or the built-in local executor directly on the host. Manage SOCKS5/HTTP, subscriptions, WireGuard, and OpenVPN profiles and switch container project exits at runtime.
 
 <details>
 <summary>View screenshots</summary>
@@ -97,7 +97,7 @@ Projects isolate workspaces, containers, conversations, and findings. New projec
 
 Agent submissions require a reproducible POC: a complete script, filename, invocation, success criteria, and actual execution output. New findings start as confirmed, with separate model-review progress; there is no pending-confirmation status. The reviewer can raise or lower severity and CVSS, and its rating takes precedence while the original estimate remains available. Incomplete or failed reviews do not send finding notifications.
 
-Filter findings, inspect POCs, evidence, review reasons, and change history, and export Markdown reports. Older records without a POC remain readable. The asset library merges domains, IPs, services, and URLs per project, with tags, test notes, and linked findings.
+Filter findings, inspect POCs, evidence, review reasons, and change history, and export Markdown reports. The detail drawer keeps its review controls on top and spreads the rest over three tabs: finding information, reproduction, and other material. Older records without a POC remain readable. The asset library merges domains, IPs, services, and URLs per project, with tags, test notes, and linked findings.
 
 <details>
 <summary>View screenshots</summary>
@@ -127,7 +127,7 @@ Edit raw HTTP requests in tabs, select the project, direct, or MITM route, inspe
 
 ### 7. API modeling
 
-Have the agent record a model of the project's business. Each run is one record with two parts, and the agent decides what each part is based on from what it has: **interface document** — an OpenAPI 3.0 document with the business entities, restored from actual responses where there is traffic and written from the interfaces the source declares when there is only source; **read the source** — when the work directory holds source, record each endpoint's call chain, where the caller is checked, the tables it touches, and the business rules behind it (state machines, ownership, cross-endpoint dependencies) for code audits. Every claim carries a code location, which the console does not verify against the files. Browse status, scope and the counts of both parts per project, inspect details, or export. Every agent can read the project's existing records, and in engineering mode the commander dispatches modeling to workers by writing it into the task.
+Have the agent record a model of the project's business. Each run is one record with two parts, and the agent decides what each part is based on from what it has: **interface document** — an OpenAPI 3.0 document with the business entities, restored from actual responses where there is traffic and written from the interfaces the source declares when there is only source; **read the source** — when the work directory holds source, record each endpoint's call chain, where the caller is checked, the tables it touches, and the business rules behind it (state machines, ownership, cross-endpoint dependencies) for code audits. Every claim carries a code location, which the console does not verify against the files. Browse status, scope and the counts of both parts per project, inspect details, or export. Every agent can read the project's existing records, and in engineering mode the coordinator publishes an assignment whose objective asks for modeling; the member fetches the guide itself.
 
 <details>
 <summary>View screenshots</summary>
@@ -179,7 +179,7 @@ Connect test devices through DroidBridge or SentinelBridge, manage reverse-conne
 
 ### 11. Engagements and task orchestration
 
-Paste an authorized target list and choose a doctrine so the commander can organize test tasks. Track status, progress, and submitted results. Engagement mode supports batch work and remains experimental.
+Paste an authorized target list and choose a doctrine so the coordinator can build a team of executors and verifiers: the coordinator only organizes work, publishing every piece of technical work as a public assignment on a shared blackboard; executors submit candidate artifacts and verifiers review them independently. The engagement page has Canvas, Posts, Members, and Coordinator tabs: the canvas lays each member's posts, assignments, artifacts and reviews out in a lane with the lines between them, zooms, replays, and shows a card's details on click. The operator talks to the coordinator alone: the Coordinator tab is that conversation, holding what you asked for, what the coordinator did about it and what it answered, and the input box exists only there. After completion the same tab accepts questions and additional work: questions keep the completed state, and the coordinator checks the environment and reopens the same engagement before adding members or publishing assignments; coordinator history survives restarts. The built-in counterfeit site mapping doctrine covers brand protection: the target list holds the organisation's own identifiers, such as its company name and domains, and the coordinator publishes assignments that use asset mapping and web search to find systems impersonating the organisation and look-alike phishing sites. Each one is verified read-only, recorded in the asset library, and listed in the report. Asset mapping or web search has to be enabled in Settings first. Engagement mode supports batch work and remains experimental.
 
 <details>
 <summary>View screenshots</summary>
@@ -202,6 +202,8 @@ Choose manual approval, Auto mode, or AI Approval. Browse AI decisions and autom
 ### 13. Execution supervision
 
 Enable a supervision model and intervention policy for a conversation. Review phases, progress, stalls, loops, advice, and token usage to understand why work continues or stops. Configure policies in settings.
+
+With 资产与工具 → Playbooks, the supervisor brings in exploitation know-how on demand: each class of vulnerability is a card (trigger, summary, full method). When a tool's output matches a card's trigger, the supervisor reminds the main agent to read it only if the card is relevant to the current test, at most once per card per conversation. Three cards ship built in (Fastjson, Log4j2, Shiro); cards can be added, edited, and switched off.
 
 <details>
 <summary>View screenshots</summary>
@@ -272,7 +274,7 @@ See the [MCP tutorial](docs/mcp.en.md) for examples, permissions, OAuth, and tro
 
 ### 18. Team notifications
 
-Create global notification groups under Settings → Notifications. Each group independently selects run reports, findings, open-source intelligence, goal completion, engagement completion, and POC sync failures, and can contain multiple DingTalk, Feishu, or WeCom robots, including repeated platforms. Findings of all severities notify only after successful model review; disabled automatic review, queued/running reviews, and failed reviews do not notify. Automatic events reach matching enabled groups; manually enabling notifications in the composer sends to all enabled groups. Enable or disable groups and individual robots, test each robot, and inspect delivery results by group and recipient. Existing settings load as a default group, preserving channels, event choices, and the body character limit.
+Create global notification groups under Settings → Notifications. Each group independently selects run reports, findings, open-source intelligence, goal completion, engagement completion, and POC sync failures, and can contain multiple DingTalk, Feishu, or WeCom robots, including repeated platforms. Each group picks which finding levels it is told about under Severity levels (critical, high, medium, low, info; all by default), matched against the final reviewed rating. A finding notifies only after successful model review; levels a group did not pick, disabled automatic review, queued/running reviews, and failed reviews do not notify. Automatic events reach matching enabled groups; manually enabling notifications in the composer sends to all enabled groups. Enable or disable groups and individual robots, test each robot, and inspect delivery results by group and recipient. Existing settings load as a default group, preserving channels, event choices, and the body character limit.
 
 <details>
 <summary>View screenshots</summary>
@@ -294,7 +296,7 @@ Open the conversation’s Files panel to upload or preview artifacts and downloa
 
 ### 20. Report center
 
-Archive reports from conversations, persistent goals, and engagement summaries under the globally selected project. Reports have two types: Markdown documents and HTML documents laid out by a template. After Reports is enabled in a conversation, the agent submits reports and evidence after substantive testing; ordinary questions do not generate reports. Each completion saves a new commander report version and finishes only after archival succeeds; earlier versions remain available, and task conversations do not submit separate reports. Engagements have separate full-width Commander and Tasks pages. The same input accepts questions and additional work after completion: questions keep the completed state; dispatching or continuing a task checks the environment and reopens the same engagement. Commander history survives restarts.
+Archive reports from conversations, persistent goals, and engagement summaries under the globally selected project. Reports have two types: Markdown documents and HTML documents laid out by a template. After Reports is enabled in a conversation, the agent submits reports and evidence after substantive testing; ordinary questions do not generate reports. The coordinator submits a new report version at each completion, and the engagement finishes only after archival succeeds; earlier versions remain available, and member conversations do not submit separate reports. The same input on the engagement page accepts questions and additional work after completion: questions keep the completed state, and adding members or publishing assignments checks the environment and reopens the same engagement. Coordinator history survives restarts.
 
 Search reports, filter by source, inspect rendered content or source, zoom images, download, and delete. Edit the title and Markdown on the left with a live preview on the right, including the selected HTML layout; save or cancel changes, recover drafts, and detect conflicting edits. Open a standalone report page and share its URL with authenticated console users without changing their active project. Download a complete ZIP bundle containing the report, images, attachments, and linked finding evidence. Markdown reports offer a separate `.md` download; HTML reports offer a single `.html` file with embedded images. Archived materials remain available after containers stop, are recreated, or are deleted.
 
@@ -336,11 +338,11 @@ Records use AES-256-GCM encryption; backups require both the database and its ke
 
 ### 23. Security checks
 
-Under Engagements → Security checks, select rules, provide targets, optionally associate credentials, and configure execution and schedules. Checks reuse engagement tasks, progress, and report archival. Maintain local rules or synchronize GitHub sources; selected versions and requirements are frozen at submission. See [security checks](docs/security-checks.md) (Chinese).
+Under Engagements → Security checks, select rules, provide targets, optionally associate credentials, and configure execution and schedules. Checks reuse the engagement's progress and report archival. Maintain local rules or synchronize GitHub sources; selected versions and requirements are frozen at submission. See [security checks](docs/security-checks.md) (Chinese).
 
 ### 24. Work process
 
-Enable recording for a conversation or engagement under Execution & Audit → Work process. Visible messages, tool results, and task records become a goal tree and workflow graph with evidence references. Analyze history, pause, retry, and follow child-agent branches.
+Enable recording for a conversation under Execution & Audit → Work process. Visible messages, tool results, and task records become a goal tree and workflow graph with evidence references. Analyze history, pause, retry, and follow child-agent branches.
 
 This analysis runs independently of supervision and does not send instructions to the executing agent. It uses its own model role and additional tokens; inferred relationships should be checked against evidence. See [work process](docs/work-process.md) (Chinese).
 

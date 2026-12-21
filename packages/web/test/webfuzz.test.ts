@@ -11,6 +11,7 @@ import { handleMitmApi } from "../src/mitm-api.ts";
 import { mitmBlobPath } from "../src/mitm-store.ts";
 import { openSqliteDatabase } from "../src/sqlite.ts";
 import * as replay from "../src/webfuzz.ts";
+import { webFuzzRequestFromFlow } from "../src/webfuzz-target.ts";
 import type { WebFuzzRequest, WebFuzzResult, WebFuzzTab } from "../src/webfuzz-types.ts";
 
 let root: string;
@@ -107,11 +108,34 @@ test("prepares headers and UTF-8 length without rewriting the body or virtual ho
 	).toMatch(/^GET \/a\?x=1 HTTP\/1.1/);
 	for (const raw of [
 		"GET https://other.test/ HTTP/1.1",
-		"GET / HTTP/2",
+		"GET / HTTP/1.0\r\nHost: target.test\r\n\r\n",
 		"CONNECT other.test:443 HTTP/1.1",
 		"GET other.test HTTP/1.1",
 	])
 		expect(() => replay.prepareWebFuzzRaw({ ...request, raw })).toThrow();
+});
+
+test("HTTP/2 is chosen by the request line, and the text is otherwise left as written", () => {
+	expect(
+		replay.prepareWebFuzzRaw({
+			...request,
+			raw: "POST /echo HTTP/2\nHost: target.test\nX-Upper: one\nContent-Length: 999\n\n中文\nlast",
+		}),
+	).toBe("POST /echo HTTP/2\r\nHost: target.test\r\nX-Upper: one\r\nContent-Length: 11\r\n\r\n中文\nlast");
+	expect(
+		replay.prepareWebFuzzRaw({
+			...request,
+			raw: "GET https://target.test/a?x=1 HTTP/2\r\nHost: target.test\r\n\r\n",
+		}),
+	).toMatch(/^GET \/a\?x=1 HTTP\/2/);
+	for (const version of ["HTTP/1.0", "HTTP/3", "HTTP/2.0"])
+		expect(() =>
+			replay.prepareWebFuzzRaw({ ...request, raw: `GET / ${version}\r\nHost: target.test\r\n\r\n` }),
+		).toThrow("仅支持 HTTP/1.1 与 HTTP/2");
+	// HTTP/2 has no chunked bodies. Refused here, not after a worker has been started.
+	const chunked = "POST / HTTP/2\r\nHost: target.test\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+	expect(() => replay.prepareWebFuzzRaw({ ...request, raw: chunked })).toThrow("Transfer-Encoding");
+	expect(replay.prepareWebFuzzRaw({ ...request, raw: chunked.replace("HTTP/2", "HTTP/1.1") })).toContain("0\r\n\r\n");
 });
 
 test("Host determines the destination and explicit ports while the selected protocol controls TLS", () => {
@@ -244,6 +268,50 @@ test("sender keeps proxy secrets on stdin and always removes the bounded tempora
 	expect(docker.mock.calls.at(-1)?.[0].slice(0, 2)).toEqual(["rm", "-f"]);
 });
 
+test("an HTTP/2 send reports what the engine changed, keeps the error detail, and refuses an engine that ignored HTTP/2", async () => {
+	const docker = vi.fn<typeof runDocker>(async () => ({ code: 0, stdout: "amd64", stderr: "" }));
+	const exec = vi.fn<typeof execInContainer>();
+	const binary = vi.fn(() => ({
+		path: "fixture",
+		bytes: Buffer.from("fixture"),
+		sha256: "fixture",
+		source: "checkout" as const,
+		arch: "amd64" as const,
+	}));
+	const input = { ...request, raw: "GET / HTTP/2\r\nHost: target.test\r\nConnection: close\r\nX-Upper: one\r\n\r\n" };
+	const answer = (view: object) =>
+		exec.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify(view), stdoutBytes: Buffer.alloc(0), stderr: "" });
+	const context = { binDirectory: root, network: "bridge" };
+
+	answer({
+		response: { ...result.response!, proto: "HTTP/2", headers: [{ name: "x-upper", value: "one" }] },
+		timings: result.timings,
+		requestWarnings: [
+			{ code: "h2_connection_header", message: "HTTP/2 不发送连接级请求头，已去掉: connection" },
+			{ code: "h2_lowercase", message: "HTTP/2 要求请求头名为小写，已转换" },
+		],
+	});
+	const sent = await replay.sendWebFuzz(input, context, { docker, exec, binary });
+	expect((JSON.parse(exec.mock.calls[0][3]!.stdin!.toString()) as { raw: string }).raw).toMatch(/^GET \/ HTTP\/2/);
+	expect(sent.response?.proto).toBe("HTTP/2");
+	expect(sent.warnings).toEqual([
+		"HTTP/2 不发送连接级请求头，已去掉: connection",
+		"HTTP/2 要求请求头名为小写，已转换",
+		"HTTP/2 是二进制分帧的，「报文」视图由状态行、头和正文还原，不是线上字节。",
+	]);
+
+	// The detail carries what the peer actually answered.
+	answer({ error: { code: "protocol", message: "目标没有按 HTTP/2 应答", detail: "HTTP/1.1 400 Bad Request" } });
+	const failed = await replay.sendWebFuzz(input, context, { docker, exec, binary });
+	expect(failed.error).toBe("目标没有按 HTTP/2 应答：HTTP/1.1 400 Bad Request");
+	expect(failed.warnings).toEqual([]);
+
+	// An engine from before HTTP/2 sends the request line as HTTP/1.1 bytes. That answer is not a result.
+	answer(result);
+	await expect(replay.sendWebFuzz(input, context, { docker, exec, binary })).rejects.toMatchObject({ status: 503 });
+	expect(docker.mock.calls.at(-1)?.[0].slice(0, 2)).toEqual(["rm", "-f"]);
+});
+
 test("network selection follows the bound project and MITM authentication, without persisting the password", async () => {
 	let running = false;
 	const owner = createHash("sha256")
@@ -290,6 +358,19 @@ test("network selection follows the bound project and MITM authentication, witho
 	});
 	expect(JSON.stringify(center.webFuzzState("a"))).not.toContain("secret123");
 	const count = center.webFuzzState("a").history.length;
+	// The proxy speaks HTTP/1.1 only: refused before anything is started or sent.
+	const sends = send.mock.calls.length;
+	await expect(
+		center.replay(
+			"a",
+			{ ...request, route: "mitm", raw: "GET / HTTP/2\r\nHost: target.test\r\n\r\n" },
+			"secret123",
+			signal,
+			() => {},
+		),
+	).rejects.toMatchObject({ status: 400 });
+	expect(send).toHaveBeenCalledTimes(sends);
+	expect(center.webFuzzState("a").history).toHaveLength(count);
 	let allowed = true;
 	send.mockImplementationOnce(async () => {
 		allowed = false;
@@ -360,6 +441,29 @@ test("imports only complete UTF-8 proxy requests and does not send during import
 	expect(center.webFuzzState("a").history).toEqual([]);
 });
 
+test("a captured exchange becomes a WebFuzz request only when its request is whole and text", () => {
+	const text = "GET / HTTP/1.1\r\nHost: example.test\r\n\r\n";
+	const whole = { text, encoding: "utf8" as const, size: text.length, truncated: false, captureTruncated: false };
+	// The request as it was sent, to where it went, with the defaults. An IPv6 host is
+	// bracketed so that the port after it reads as one.
+	expect(webFuzzRequestFromFlow({ scheme: "https", host: "example.test", port: 8443, request: whole })).toEqual({
+		raw: text,
+		target: "https://example.test:8443",
+		route: "project",
+		timeoutMs: 30000,
+		insecureTLS: false,
+		fixContentLength: true,
+	});
+	expect(webFuzzRequestFromFlow({ scheme: "http", host: "2001:db8::1", port: 80, request: whole })?.target).toBe(
+		"http://[2001:db8::1]:80",
+	);
+	// Cut short while saving, cut short while capturing, or not text: nothing to carry over.
+	const base = { scheme: "https", host: "example.test", port: 443 };
+	expect(webFuzzRequestFromFlow({ ...base, request: { ...whole, truncated: true } })).toBeNull();
+	expect(webFuzzRequestFromFlow({ ...base, request: { ...whole, captureTruncated: true } })).toBeNull();
+	expect(webFuzzRequestFromFlow({ ...base, request: { ...whole, encoding: "base64" } })).toBeNull();
+});
+
 test("HTTP API scopes workspace, import and send and rejects invalid sends before Docker", async () => {
 	let active = "a";
 	let authorized = true;
@@ -380,7 +484,15 @@ test("HTTP API scopes workspace, import and send and rejects invalid sends befor
 	expect((await fetch(`${origin}?projectId=b`)).status).toBe(409);
 	expect((await post("/workspace", { tabs: [draft], activeId: draft.id })).status).toBe(200);
 	expect(await (await fetch(`${origin}?projectId=a`)).json()).toMatchObject({ tabs: [draft] });
-	expect((await post("/send", { request: { ...request, raw: "GET / HTTP/2" } })).status).toBe(400);
+	expect(
+		(await post("/send", { request: { ...request, raw: "GET / HTTP/1.0\r\nHost: target.test\r\n\r\n" } })).status,
+	).toBe(400);
+	// HTTP/2 over the MITM route, and a chunked HTTP/2 body.
+	for (const raw of [
+		"GET / HTTP/2\r\nHost: target.test\r\n\r\n",
+		"GET / HTTP/2\r\nHost: target.test\r\nTransfer-Encoding: chunked\r\n\r\n",
+	])
+		expect((await post("/send", { request: { ...request, route: "mitm", raw } })).status).toBe(400);
 	expect((await post("/send", { request: { ...request, raw: "x".repeat(524289) } })).status).toBe(400);
 	expect(noDocker).not.toHaveBeenCalled();
 	active = "b";

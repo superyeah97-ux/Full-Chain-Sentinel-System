@@ -8,7 +8,7 @@
  */
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -210,19 +210,33 @@ export function repoRoot(): string {
 }
 
 /**
- * Host-side working directory for a project (mounted at /work in the container).
- * `SENTINEL_PROJECTS_DIR` relocates the root; tests point it at a temp directory so
- * project creation never touches the operator's real projects.
+ * Root directory holding every project's work directory. Each project owns one
+ * short-hash subdirectory; an executor container mounts only the subdirectories
+ * of projects linked to it under its private /work root.
+ * `SENTINEL_PROJECTS_DIR` relocates the root; tests point it at a temp directory
+ * so project creation never touches the operator's real projects.
  */
-export function projectWorkDir(name: string): string {
-	const slug =
-		name
-			.trim()
-			.toLowerCase()
-			.replace(/[^a-z0-9\u4e00-\u9fa5_-]+/g, "-")
-			.slice(0, 40) || "project";
-	const root = process.env.SENTINEL_PROJECTS_DIR ?? join(homedir(), ".sentinel", "projects");
-	const dir = join(root, slug);
+export function projectsRoot(): string {
+	return process.env.SENTINEL_PROJECTS_DIR ?? join(homedir(), ".sentinel", "projects");
+}
+
+/**
+ * Short directory name (8 hex characters, extended only on a collision) that
+ * identifies a project's work directory inside its executor's /work.
+ */
+export function workDirNameFor(seed: string, taken: Iterable<string> = []): string {
+	const used = new Set(taken);
+	const digest = createHash("sha256").update(seed).digest("hex");
+	for (let length = 8; length <= digest.length; length += 2) {
+		const candidate = digest.slice(0, length);
+		if (!used.has(candidate)) return candidate;
+	}
+	return digest;
+}
+
+/** Host-side working directory for a project, created when missing. */
+export function projectWorkDirFor(dirName: string): string {
+	const dir = join(projectsRoot(), dirName);
 	if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 	return dir;
 }
@@ -302,6 +316,11 @@ export function spawnInContainer(
 	return child;
 }
 
+export interface ContainerBindMount {
+	source: string;
+	destination: string;
+}
+
 /**
  * Create the project container: detached, mounted, and joined to the network the
  * operator picked on the environment page (host by default, so listeners inside it
@@ -325,20 +344,24 @@ export async function createContainer(
 	 */
 	resolvConfPath?: string,
 	secured: boolean | "allowlist" = false,
+	extraMounts: ContainerBindMount[] = [],
 ): Promise<{ ok: boolean; error?: string }> {
 	if (secured && !sidecar) return { ok: false, error: "禁止内网连接需要隔离网关" };
 	const mounts = ["-v", `${workDir}:/work`];
 	// The system prompt hands the model the host working directory (the session cwd),
-	// while every bash call runs in the container. Mount the same directory at that
+	// while every bash call runs in the container. Mount the same root at its host
 	// path too: a command that uses the absolute path then writes to the shared
 	// volume, instead of into the container's own layer, where the file never reaches
 	// the host, the file tools and the file panel cannot see it, and recreating the
 	// container loses it.
 	// A drive-letter path (C:\...) is not a valid destination inside a Linux
 	// container: Docker rejects it as an absolute path, so the same-path mount is
-	// POSIX-only. On Windows /work still carries the project directory.
+	// POSIX-only. On Windows /work still carries the work root.
 	if (process.platform !== "win32" && workDir !== "/work") {
 		mounts.push("-v", `${workDir}:${workDir}`);
+	}
+	for (const mount of extraMounts) {
+		mounts.push("-v", `${mount.source}:${mount.destination}`);
 	}
 	const result = await runDocker([
 		"run",
@@ -431,13 +454,22 @@ export async function ensureContainer(
 	sidecar?: string,
 	resolvConfPath?: string,
 	secured: boolean | "allowlist" = false,
+	extraMounts: ContainerBindMount[] = [],
 ): Promise<{ ok: boolean; created: boolean; error?: string }> {
 	const state = await runDocker(["inspect", "-f", "{{.State.Running}}", containerName], { timeoutMs: 15000 });
 	if (state.code !== 0) {
 		if (!(await hasImage())) {
 			return { ok: false, created: false, error: t("工具镜像尚未构建，请先构建镜像后再启动容器") };
 		}
-		const created = await createContainer(containerName, workDir, network, sidecar, resolvConfPath, secured);
+		const created = await createContainer(
+			containerName,
+			workDir,
+			network,
+			sidecar,
+			resolvConfPath,
+			secured,
+			extraMounts,
+		);
 		return { ok: created.ok, created: true, error: created.error };
 	}
 	if (state.stdout.trim() === "true") {
@@ -491,7 +523,7 @@ export async function removeContainer(containerName: string): Promise<{ ok: bool
  */
 export function deleteProjectWorkDir(workDir: string): { ok: boolean; error?: string } {
 	if (!workDir.trim()) return { ok: false, error: t("工作目录为空，拒绝删除") };
-	const root = resolve(process.env.SENTINEL_PROJECTS_DIR ?? join(homedir(), ".sentinel", "projects"));
+	const root = resolve(projectsRoot());
 	const target = resolve(workDir);
 	if (target === root || !target.startsWith(root + sep)) {
 		return { ok: false, error: t("工作目录不在项目根目录下，拒绝删除：{dir}", { dir: target }) };
@@ -516,27 +548,46 @@ export function containerNameFor(projectId: string): string {
 }
 
 /**
- * Map a host-side working directory to its path inside a project container.
- * The project work directory is always mounted at /work, so anything under it
- * maps to /work/<relative>; anything else falls back to /work. Never pass the
- * host path through as-is: a container without the same-path convenience mount
- * may still contain a stale copy of that path, and commands would silently run
- * against it instead of the live project directory.
+ * Translate a logical `/work/...` path (the project-root naming the tools,
+ * records and file panel speak) to the real path inside the executor container.
+ * Each project owns the directory `containerRoot` (`/work/<hash>`) below the
+ * shared `/work` mount; single-project (legacy) environments keep `/work`.
  */
-export function containerWorkPath(hostCwd: string | undefined, hostWorkDir: string): string {
-	if (!hostCwd) return "/work";
+export function containerPathFor(logical: string, containerRoot = "/work"): string {
+	const base = containerRoot.replace(/\/+$/, "") || "/work";
+	if (base === "/work") return logical;
+	if (logical === "/work") return base;
+	if (logical.startsWith("/work/")) return `${base}${logical.slice("/work".length)}`;
+	return logical;
+}
+
+/**
+ * Map a host-side working directory to its path inside the executor container.
+ * The project owns the directory `containerRoot` below the executor's /work
+ * mount (default /work for legacy/test projects). Anything
+ * under the host work directory maps to containerRoot/<relative>; anything else
+ * falls back to containerRoot. Never pass the host path through as-is: a
+ * container without the same-path convenience mount may still contain a stale
+ * copy of that path, and commands would silently run against it instead of the
+ * live project directory.
+ */
+export function containerWorkPath(hostCwd: string | undefined, hostWorkDir: string, containerRoot = "/work"): string {
+	const base = containerRoot.replace(/\/+$/, "") || "/work";
+	if (!hostCwd) return base;
 	const normalized = hostCwd.replace(/\/+$/, "");
-	if (normalized === hostWorkDir) return "/work";
-	if (normalized.startsWith(`${hostWorkDir}/`)) {
-		const relative = normalized.slice(hostWorkDir.length + 1);
-		return `/work/${relative}`;
+	const root = hostWorkDir.replace(/\/+$/, "");
+	if (normalized === root) return base;
+	if (normalized.startsWith(`${root}/`)) {
+		const relative = normalized.slice(root.length + 1);
+		return base === "/work" ? `/work/${relative}` : `${base}/${relative}`;
 	}
-	return "/work";
+	return base;
 }
 
 // A descendant can call setsid (LibreOffice does), escaping the command's process
 // group while keeping its output pipes open. An inherited environment marker
 // identifies those processes without touching other calls in the same container.
+// A POC run is stopped the same way (see vuln-poc-run.ts).
 const KILL_BASH_PROCESSES = `
 for file in /proc/[0-9]*/environ; do
   [ -r "$file" ] || continue
@@ -548,7 +599,8 @@ for file in /proc/[0-9]*/environ; do
 done
 `;
 
-function killContainerBashProcesses(containerName: string, marker: string): Promise<boolean> {
+/** Kill every process in the container carrying `marker` (a `NAME=value` environment line); false when Docker could not be asked. */
+export function killContainerBashProcesses(containerName: string, marker: string): Promise<boolean> {
 	return new Promise((resolve) => {
 		const marked = markedExec(containerName, "exec", execCommandSummary(KILL_BASH_PROCESSES, [marker]));
 		const child = spawn(
@@ -577,11 +629,40 @@ function killContainerBashProcesses(containerName: string, marker: string): Prom
 	});
 }
 
+function escapeRegExp(literal: string): string {
+	return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Bash commands cite the project root as `/work/...`, the logical name every
+ * tool, record and prompt uses. In a shared executor that directory is mounted
+ * below the shared root (`/work/<hash>`), so rewrite logical references to the
+ * project's real container root; a path already inside the project root is left
+ * untouched so repeating a path read from command output does not nest it.
+ */
+export function rewriteProjectWorkPaths(command: string, containerRoot = "/work"): string {
+	const base = containerRoot.replace(/\/+$/, "") || "/work";
+	if (base === "/work" || !command.includes("/work")) return command;
+	const dir = base.startsWith("/work/") ? base.slice("/work/".length) : "";
+	const already = dir ? new RegExp(`^/${escapeRegExp(dir)}(?=$|[\\/\\s"'\`;)|&])`) : null;
+	return command.replace(
+		/(^|[^A-Za-z0-9_./-])(\/work)(?=$|[/\s"'`;)|&])/g,
+		(match: string, prefix: string, _work: string, offset: number) => {
+			const after = command.slice(offset + match.length);
+			if (already?.test(after)) return match;
+			return `${prefix}${base}`;
+		},
+	);
+}
+
 /**
  * Run bash in a project container, streaming output and honoring timeout/abort.
  * The session cwd maps to /work so per-task workspaces remain isolated.
  */
-export function dockerBashOperations(containerName: string, options: { hostWorkDir?: string } = {}): BashOperations {
+export function dockerBashOperations(
+	containerName: string,
+	options: { hostWorkDir?: string; containerRoot?: string } = {},
+): BashOperations {
 	return {
 		exec: (command, cwd, execOptions) => {
 			return new Promise((resolve, reject) => {
@@ -597,8 +678,11 @@ export function dockerBashOperations(containerName: string, options: { hostWorkD
 					reject(new Error("aborted"));
 					return;
 				}
-				const workdir = options.hostWorkDir ? containerWorkPath(cwd, options.hostWorkDir) : cwd || "/work";
-				const marked = markedExec(containerName, "bash", command, workdir);
+				const workdir = options.hostWorkDir
+					? containerWorkPath(cwd, options.hostWorkDir, options.containerRoot)
+					: cwd || options.containerRoot || "/work";
+				const script = rewriteProjectWorkPaths(command, options.containerRoot);
+				const marked = markedExec(containerName, "bash", script, workdir);
 				const marker = `SENTINEL_BASH_EXEC_ID=${marked.id}`;
 				const child = spawn(
 					"docker",
@@ -618,7 +702,7 @@ export function dockerBashOperations(containerName: string, options: { hostWorkD
 						containerName,
 						"sh",
 						"-c",
-						command,
+						script,
 					],
 					{ stdio: ["ignore", "pipe", "pipe"] },
 				);

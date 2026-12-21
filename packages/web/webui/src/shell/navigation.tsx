@@ -3,7 +3,7 @@
  *
  * The groups mirror the operator's workflow: the work itself first, then
  * configuration. Pages own their titles; this file owns where they live and
- * what icon they carry, so the sider, the mobile drawer and the header agree.
+ * what icon they carry, so the sider and the mobile drawer agree.
  */
 
 import {
@@ -15,6 +15,7 @@ import {
 	AppstoreOutlined,
 	AuditOutlined,
 	BellOutlined,
+	BookOutlined,
 	BugOutlined,
 	BuildOutlined,
 	CloudDownloadOutlined,
@@ -69,6 +70,7 @@ export const NAV_GROUPS: { group: string; icon: MenuIcon; items: MenuEntry[] }[]
 			{ page: "chat", label: t("对话"), icon: MessageOutlined },
 			{ page: "engine", label: t("工程"), icon: BuildOutlined },
 			{ page: "projects", label: t("项目"), icon: AppstoreOutlined },
+			{ page: "executors", label: t("执行器"), icon: ContainerOutlined },
 		],
 	},
 	{
@@ -83,6 +85,9 @@ export const NAV_GROUPS: { group: string; icon: MenuIcon; items: MenuEntry[] }[]
 			{ page: "webfuzz", label: "WebFuzz", icon: SendOutlined },
 			{ page: "apimodels", label: t("业务建模"), icon: ApartmentOutlined },
 			{ page: "pocs", label: t("POC 库"), icon: FileSearchOutlined },
+			// A library the agent reads from, like the POC library, so it sits here rather
+			// than under settings.
+			{ page: "playbooks", label: t("打法库"), icon: BookOutlined },
 			{ page: "droid", label: t("安卓设备"), icon: AndroidOutlined },
 			{ page: "ios", label: t("iOS 设备"), icon: AppleOutlined },
 		],
@@ -124,6 +129,7 @@ export const SETTINGS_CHILDREN: MenuEntry[] = [
 	{ page: "settings.supervisor", label: t("监督"), icon: EyeOutlined },
 	{ page: "settings.notify", label: t("通知"), icon: BellOutlined },
 	{ page: "settings.permissions", label: t("权限"), icon: SafetyCertificateOutlined },
+	{ page: "settings.rules", label: t("规则模式"), icon: AuditOutlined },
 	{ page: "settings.presets", label: t("预设 Agent"), icon: TeamOutlined },
 	{ page: "settings.pocs", label: t("POC 订阅"), icon: FileSearchOutlined },
 	{ page: "settings.assets", label: t("资产测绘"), icon: DatabaseOutlined },
@@ -132,7 +138,26 @@ export const SETTINGS_CHILDREN: MenuEntry[] = [
 	{ page: "settings.plugins", label: t("插件"), icon: AppstoreAddOutlined },
 	{ page: "settings.security", label: t("安全"), icon: LockOutlined },
 	{ page: "settings.environment", label: t("环境"), icon: ContainerOutlined },
+	{ page: "settings.network-tools", label: t("网络工具"), icon: GlobalOutlined },
+	{ page: "settings.hosts", label: t("系统 hosts"), icon: FileTextOutlined },
 ];
+
+/** Pages whose controls only exist for container executors. */
+export const LOCAL_DISABLED_PAGES = new Set<SentinelPageId>([
+	"mitm",
+	"webfuzz",
+	"pocs",
+	"codeintel",
+	"droid",
+	"ios",
+	"egress",
+	"traffic",
+	"container-security",
+	"proxies",
+	"settings.pocs",
+	"settings.network-tools",
+	"settings.hosts",
+]);
 
 /** Reveal the selected page, including settings and pinned plugin pages. */
 export function navigationOpenKeys(page: SentinelPageId): string[] {
@@ -149,16 +174,6 @@ export function accordionOpenKeys(keys: string[], previousKeys: string[]): strin
 	if (!root) return [];
 	return root === "系统" && keys.includes("settings") ? [root, "settings"] : [root];
 }
-
-/** Category labels for the settings pages, used by the page header. */
-export const PAGE_TITLES: Record<string, string> = (() => {
-	const titles: Record<string, string> = {};
-	for (const group of NAV_GROUPS) {
-		for (const item of group.items) titles[item.page] = item.label;
-	}
-	for (const item of SETTINGS_CHILDREN) titles[item.page] = item.label;
-	return titles;
-})();
 
 /**
  * A menu label with an optional count.
