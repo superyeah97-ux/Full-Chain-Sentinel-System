@@ -66,6 +66,7 @@ const sampleLocalBoard = {
 const samplePost = {
 	id: "post-1",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	seq: 1,
 	authorMemberId: "member-1",
 	authorName: "coordinator",
@@ -96,6 +97,7 @@ const samplePost = {
 const sampleMember = {
 	id: "member-2",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	role: "executor" as const,
 	name: "web1",
 	handle: "web1",
@@ -181,6 +183,7 @@ const sampleAsset = {
 const sampleObject = {
 	id: "obj-1",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	kind: "host",
 	label: "example.com",
 	ref: "https://example.com",
@@ -194,6 +197,7 @@ const sampleObject = {
 const sampleAssignment = {
 	id: "assign-1",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	seq: 1,
 	title: "登录面排查",
 	objective: "验证认证边界",
@@ -209,6 +213,7 @@ const sampleAssignment = {
 	scopeRules: "只测目标域名",
 	criteria: ["提供复现请求与响应"],
 	requiresReview: true,
+	parallelIntents: false,
 	status: "approved" as const,
 	latestArtifactId: "art-1",
 	latestReviewId: "rev-1",
@@ -219,6 +224,7 @@ const sampleAssignment = {
 const sampleArtifact = {
 	id: "art-1",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	assignmentId: "assign-1",
 	kind: "finding" as const,
 	version: 1,
@@ -240,6 +246,7 @@ const sampleArtifact = {
 const sampleReview = {
 	id: "rev-1",
 	engineId: "id-1",
+	hiveId: "hive-1",
 	assignmentId: "assign-1",
 	artifactId: "art-1",
 	artifactVersion: 1,
@@ -258,6 +265,49 @@ const sampleReview = {
 	createdAt: 1763973000000,
 };
 
+const sampleHive = {
+	id: "hive-1",
+	engineId: "id-1",
+	seq: 1,
+	name: "web",
+	handle: "web",
+	description: "登录面与认证边界",
+	status: "open" as const,
+	goal: {
+		id: "goal-1",
+		objective: "完成登录面越权验证",
+		criteria: ["复现越权请求并附响应"],
+		status: "active" as const,
+		roundsUsed: 1,
+		noProgressStreak: 0,
+		progress: {
+			done: [],
+			todo: ["复现越权请求"],
+			blockers: [],
+		},
+		createdAt: 1763973000000,
+		updatedAt: 1763973000000,
+	},
+	closedAt: null,
+	closeNote: null,
+	createdAt: 1763973000000,
+	updatedAt: 1763973000000,
+};
+
+const sampleGroup = {
+	id: "group-1",
+	projectId: "project-1",
+	projectName: "示例文本",
+	name: "示例文本",
+	kind: "team" as const,
+	concurrency: 2,
+	status: "active" as const,
+	pauseNote: null,
+	createdAt: 1763973000000,
+	startedAt: 1763973000000,
+	endedAt: null,
+};
+
 const sampleEngine = {
 	reportTemplate: {
 		name: "示例文本",
@@ -270,10 +320,13 @@ const sampleEngine = {
 	kind: "engagement" as const,
 	brief: null,
 	goal: null,
+	hives: [sampleHive],
 	submissionSource: "text",
 	projectId: "project-1",
 	projectName: "示例文本",
 	name: "示例文本",
+	groupId: "group-1",
+	groupSeq: 1,
 	status: "completed" as const,
 	pauseNote: "示例文本",
 	targets: [
@@ -298,6 +351,7 @@ const sampleEngine = {
 		ios: false,
 		credentials: true,
 		localBoard: true,
+		hives: true,
 	},
 	createdAt: 1763973000000,
 	startedAt: 1763973000000,
@@ -393,7 +447,9 @@ export const client = {
 				ios: false,
 				credentials: true,
 				localBoard: false,
+				hives: false,
 			},
+			manualStart: false,
 			schedule: {
 				timezone: "text",
 				startAt: 1763973000000,
@@ -403,6 +459,101 @@ export const client = {
 				repeatDaily: false,
 			},
 		},
+	},
+	engine_group_create: {
+		type: "engine_group_create",
+		name: "示例文本",
+		concurrency: 2,
+		inputs: [
+			{
+				kind: "team",
+				brief: "示例文本",
+				name: "示例文本 1",
+				presetIds: ["preset-1"],
+				presetOptional: false,
+				verifiersEnabled: false,
+				limits: {
+					concurrency: 2,
+					roundLimit: 3,
+					tokenLimit: 3,
+					timeLimitMin: 3,
+					maxRetries: 100,
+				},
+				gateMode: "ai",
+				capabilities: {
+					droid: false,
+					ios: false,
+					credentials: true,
+					localBoard: false,
+					hives: false,
+				},
+			},
+			{
+				kind: "team",
+				brief: "示例文本",
+				name: "示例文本 2",
+				presetIds: ["preset-1"],
+				presetOptional: false,
+				verifiersEnabled: false,
+				limits: {
+					concurrency: 2,
+					roundLimit: 3,
+					tokenLimit: 3,
+					timeLimitMin: 3,
+					maxRetries: 100,
+				},
+				gateMode: "ai",
+				capabilities: {
+					droid: false,
+					ios: false,
+					credentials: true,
+					localBoard: false,
+					hives: false,
+				},
+			},
+		],
+		start: "now",
+	},
+	engine_group_set_concurrency: {
+		type: "engine_group_set_concurrency",
+		id: "group-1",
+		concurrency: 2,
+	},
+	engine_group_pause: {
+		type: "engine_group_pause",
+		id: "group-1",
+	},
+	engine_group_resume: {
+		type: "engine_group_resume",
+		id: "group-1",
+	},
+	engine_group_stop: {
+		type: "engine_group_stop",
+		id: "group-1",
+	},
+	engine_group_delete: {
+		type: "engine_group_delete",
+		id: "group-1",
+	},
+	engine_group_start_members: {
+		type: "engine_group_start_members",
+		id: "group-1",
+		ids: ["id-1"],
+	},
+	engine_group_resume_members: {
+		type: "engine_group_resume_members",
+		id: "group-1",
+		ids: ["id-1"],
+	},
+	engine_group_pause_members: {
+		type: "engine_group_pause_members",
+		id: "group-1",
+		ids: ["id-1"],
+	},
+	engine_group_abort_members: {
+		type: "engine_group_abort_members",
+		id: "group-1",
+		ids: ["id-1"],
 	},
 	engine_set_gate_mode: {
 		type: "engine_set_gate_mode",
@@ -465,6 +616,7 @@ export const client = {
 		type: "engine_steer_coordinator",
 		id: "id-1",
 		text: "示例文本",
+		replaceBrief: true,
 	},
 	engine_board: {
 		type: "engine_board",
@@ -507,6 +659,10 @@ export const server = {
 		type: "engine_update",
 		engine: sampleEngine,
 	},
+	engine_group_update: {
+		type: "engine_group_update",
+		group: sampleGroup,
+	},
 	engine_commander_event: {
 		type: "engine_commander_event",
 		engineId: "engine-1",
@@ -538,6 +694,7 @@ export const server = {
 			locks: [
 				{
 					engineId: "id-1",
+					hiveId: "hive-1",
 					resourceKey: "account:admin",
 					ownerMemberId: "member-2",
 					ownerName: "web1",
@@ -567,6 +724,7 @@ export const server = {
 	engines: {
 		type: "engines",
 		engines: [sampleEngine],
+		groups: [sampleGroup],
 	},
 	engine_task_events: {
 		type: "engine_task_events",

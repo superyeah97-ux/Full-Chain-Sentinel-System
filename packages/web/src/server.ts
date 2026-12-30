@@ -147,10 +147,6 @@ import { readTrafficConfig } from "./traffic-runtime.ts";
 import { readUiConfig, writeUiConfig } from "./ui-config.ts";
 import { createVulnPocRun } from "./vuln-poc-run.ts";
 import { buildWireGuardConfig } from "./wireguard.ts";
-import { completeWorkProcess, WorkProcesses } from "./work-process.ts";
-import { handleWorkProcessApi } from "./work-process-api.ts";
-import { RecordedWorkProcessSources } from "./work-process-source.ts";
-import { WorkProcessStore } from "./work-process-store.ts";
 
 interface AcquiredMemberSession {
 	session: SwarmMemberSession;
@@ -249,6 +245,7 @@ const LOCAL_DISABLED_MESSAGES = new Set<string>([
 	"droid_device_remove",
 	"droid_set_enabled",
 	"droid_set_listen",
+	"set_frida_port",
 	"ios_set_listen",
 	"ios_state",
 	"ios_token_create",
@@ -781,6 +778,7 @@ export async function startSentinelServer(
 						codeMonitors?.syncEngine(engine.id, engine.status);
 						void broadcastSessions();
 					},
+					onGroupChange: (group) => broadcast({ type: "engine_group_update", group }),
 					onCoordinatorEvent: (engineId, event) => broadcast({ type: "engine_commander_event", engineId, event }),
 					onMemberEvent: (memberId, event) => broadcast({ type: "engine_member_event", memberId, event }),
 					onPost: (engineId, post) => broadcast({ type: "engine_post", engineId, post }),
@@ -798,27 +796,6 @@ export async function startSentinelServer(
 			)
 		: undefined;
 
-	const workProcesses = agentDir
-		? new WorkProcesses(
-				new WorkProcessStore(join(agentDir, "work-process.db")),
-				new RecordedWorkProcessSources({
-					agentDir,
-					projects: () =>
-						listProjects(agentDir).projects.map((project) => ({
-							id: project.id,
-							name: project.name,
-							cwd: project.workDir,
-						})),
-					engines: () => engines?.listEngines() ?? [],
-					active: () => ({
-						id: runtime.currentSessionId,
-						projectId: runtime.currentProject?.id ?? null,
-						running: runtime.snapshot().runningSessions,
-					}),
-				}),
-				completeWorkProcess(agentDir),
-			)
-		: undefined;
 	const securityChecks =
 		agentDir && engines
 			? new SecurityChecks(
@@ -1011,7 +988,11 @@ export async function startSentinelServer(
 	function broadcastEngines(socket?: WebSocket): void {
 		if (!engines) return;
 		codeMonitors?.syncEngines();
-		const view = { type: "engines", engines: engines.listEngines() } satisfies SentinelServerMessage;
+		const view = {
+			type: "engines",
+			engines: engines.listEngines(),
+			groups: engines.listGroups(),
+		} satisfies SentinelServerMessage;
 		if (socket) sendTo(socket, view);
 		else broadcast(view);
 	}
@@ -1141,6 +1122,7 @@ export async function startSentinelServer(
 			listen: droidGateway.listenInfo() ?? null,
 			listenConfig: runtime.droidListenConfig(),
 			lanIps: lanIps(),
+			fridaPort: runtime.getFridaPort(),
 		});
 	}
 
@@ -1156,6 +1138,7 @@ export async function startSentinelServer(
 			listenConfig: runtime.iosListenConfig(),
 			lanIps: lanIps(),
 			certPin,
+			fridaPort: runtime.getFridaPort(),
 		});
 	}
 
@@ -2099,17 +2082,6 @@ export async function startSentinelServer(
 				void servePluginIcon(runtime, request, response);
 				return;
 			}
-			if (path === "/api/work-processes" || path.startsWith("/api/work-processes/")) {
-				void handleWorkProcessApi(
-					request,
-					response,
-					workProcesses,
-					() =>
-						(!authEnabled || hasValidSession(currentAuth(), request)) &&
-						!consentFor(currentAuth()?.username ?? null).required,
-				);
-				return;
-			}
 			if (path.startsWith("/api/intelligence/")) {
 				void handleIntelligenceApi(
 					request,
@@ -2621,10 +2593,7 @@ export async function startSentinelServer(
 					return;
 				}
 				case "delete_session": {
-					const projectId = runtime.currentProject?.id;
-					const session = (await runtime.listSessions()).find((entry) => entry.path === message.path);
 					await runtime.deleteSession(message.path);
-					if (projectId && session) workProcesses?.delete({ projectId, kind: "session", id: session.id });
 					await broadcastSessions();
 					return;
 				}
@@ -3856,7 +3825,6 @@ export async function startSentinelServer(
 					// The project's container is gone: its engines cannot run and
 					// their task sessions die with the project, so cascade.
 					if (engines) await engines.purgeProject(message.id);
-					workProcesses?.purgeProject(message.id);
 					codeMonitors?.removeByProject(message.id);
 					intelligenceStore?.purgeProject(message.id);
 					credentials?.purgeProject(message.id);
@@ -4407,8 +4375,8 @@ export async function startSentinelServer(
 					return;
 				}
 				case "export_assets": {
-					const report = runtime.exportAssets(message.filters);
-					sendTo(socket, { type: "assets_export", filename: report.filename, markdown: report.markdown });
+					const { filename, format, content } = runtime.exportAssets(message.filters, message.format);
+					sendTo(socket, { type: "assets_export", filename, format, content });
 					return;
 				}
 				case "list_pocs": {
@@ -4554,6 +4522,7 @@ export async function startSentinelServer(
 						listen: droidGateway.listenInfo() ?? null,
 						listenConfig: runtime.droidListenConfig(),
 						lanIps: lanIps(),
+						fridaPort: runtime.getFridaPort(),
 					});
 					return;
 				}
@@ -4605,6 +4574,14 @@ export async function startSentinelServer(
 					}
 					return;
 				}
+				case "set_frida_port": {
+					try {
+						runtime.setFridaPort(message.port);
+					} catch (error) {
+						sendError(socket, error instanceof Error ? error.message : String(error));
+					}
+					return;
+				}
 				case "ios_state": {
 					const state = runtime.iosState();
 					sendTo(socket, {
@@ -4616,6 +4593,7 @@ export async function startSentinelServer(
 						listenConfig: runtime.iosListenConfig(),
 						lanIps: lanIps(),
 						certPin,
+						fridaPort: runtime.getFridaPort(),
 					});
 					return;
 				}
@@ -5070,9 +5048,10 @@ export async function startSentinelServer(
 						sendError(socket, t("请先创建或选择一个项目，工程属于项目"));
 						return;
 					}
-					// A scheduled engine checks the environment when it actually starts, not
-					// at planning time: Docker being down now must not prevent making a plan.
-					if (!message.input.schedule) {
+					// A scheduled or manual-start engine checks the environment when it
+					// actually starts, not at planning time: Docker being down now must
+					// not prevent saving a plan or a configuration.
+					if (!message.input.schedule && message.input.manualStart !== true) {
 						const report = await ensureEnvironment();
 						if (!report.ok) {
 							sendError(socket, blockedReason(report));
@@ -5090,6 +5069,112 @@ export async function startSentinelServer(
 						});
 					return;
 				}
+				case "engine_group_create": {
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					const project = runtime.currentProject;
+					if (!project) {
+						sendError(socket, t("请先创建或选择一个项目，工程属于项目"));
+						return;
+					}
+					// A manually saved group checks the environment when it is started.
+					if (message.start !== "manual") {
+						const report = await ensureEnvironment();
+						if (!report.ok) {
+							sendError(socket, blockedReason(report));
+							broadcastEnvironment();
+							return;
+						}
+					}
+					engines.createEngineGroup(project, {
+						name: message.name,
+						concurrency: message.concurrency,
+						inputs: message.inputs,
+						start: message.start,
+					});
+					broadcastEngines();
+					return;
+				}
+				case "engine_group_set_concurrency":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					engines.setGroupConcurrency(message.id, message.concurrency);
+					broadcastEngines();
+					return;
+				case "engine_group_pause":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					engines.pauseGroupScheduling(message.id);
+					broadcastEngines();
+					return;
+				case "engine_group_resume": {
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					const report = await ensureEnvironment();
+					if (!report.ok) {
+						sendError(socket, blockedReason(report));
+						return;
+					}
+					engines.resumeGroupScheduling(message.id);
+					broadcastEngines();
+					return;
+				}
+				case "engine_group_stop":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.stopEngineGroup(message.id);
+					broadcastEngines();
+					return;
+				case "engine_group_delete":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.deleteEngineGroup(message.id);
+					broadcastEngines();
+					return;
+				case "engine_group_start_members":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.startGroupMembers(message.id, message.ids);
+					broadcastEngines();
+					return;
+				case "engine_group_resume_members":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.resumeGroupMembers(message.id, message.ids);
+					broadcastEngines();
+					return;
+				case "engine_group_pause_members":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.pauseGroupMembers(message.id, message.ids);
+					broadcastEngines();
+					return;
+				case "engine_group_abort_members":
+					if (!engines) {
+						sendError(socket, t("未配置配置目录，无法使用工程模式"));
+						return;
+					}
+					await engines.abortGroupMembers(message.id, message.ids);
+					broadcastEngines();
+					return;
 				case "engine_set_gate_mode": {
 					if (!engines) {
 						sendError(socket, t("未配置配置目录，无法使用工程模式"));
@@ -5173,9 +5258,11 @@ export async function startSentinelServer(
 					return;
 				case "engine_steer_coordinator":
 					if (!engines) return;
-					void engines.steerCoordinator(message.id, message.text).catch((error: unknown) => {
-						sendError(socket, error instanceof Error ? error.message : String(error));
-					});
+					void engines
+						.steerCoordinator(message.id, message.text, { replaceBrief: message.replaceBrief })
+						.catch((error: unknown) => {
+							sendError(socket, error instanceof Error ? error.message : String(error));
+						});
 					return;
 				case "engine_board": {
 					if (!engines) return;
@@ -5557,7 +5644,6 @@ export async function startSentinelServer(
 	}
 
 	await runtime.init();
-	workProcesses?.start();
 	intelligence?.start();
 
 	return await new Promise((resolvePromise) => {
@@ -5602,7 +5688,6 @@ export async function startSentinelServer(
 				url: consoleUrl(),
 				environment,
 				close: () => {
-					workProcesses?.close();
 					containerSecurity?.dispose();
 					codeMonitors?.stop();
 					projectStorage?.dispose();

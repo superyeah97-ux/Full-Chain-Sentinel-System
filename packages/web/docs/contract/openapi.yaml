@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: 全链哨兵 Web 控制台 HTTP 接口
-  version: 2.3.10
+  version: 2.4.1
   summary: "浏览器控制台与后端之间的 HTTP 接口。WebSocket `/ws` 的消息另见 docs/contract/websocket。"
   description: |
     这份文档只覆盖 HTTP。每个请求依次经过三道门，任何一道没过都到不了接口本身：
@@ -55,7 +55,6 @@ tags:
   - name: POC
   - name: 代码情报
   - name: 守门审计
-  - name: 工作链路
   - name: 流量
   - name: MITM 与 WebFuzz
   - name: 威胁情报
@@ -1740,6 +1739,59 @@ paths:
         "500":
           $ref: "#/components/responses/Internal"
 
+  /api/reports/delete:
+    post:
+      tags: [报告中心]
+      summary: 批量删除报告
+      description: "在 `projectId` 指定的项目里一次删除多份报告，归档图片和附件随之删除，不能恢复。`ids` 为 1–200 个报告 ID，重复的 ID 只算一次；不存在或属于别的项目的 ID 忽略，`deleted` 是实际删掉的份数。请求头 `Content-Type` 必须是 `application/json`。"
+      parameters:
+        - $ref: "#/components/parameters/projectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { type: string }
+                  description: 要删除的报告 ID（1–200 个）。
+            example:
+              ids: ["00000000-0000-0000-0000-000000000000"]
+      responses:
+        "200":
+          description: 删掉了几份。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, deleted]
+                properties:
+                  ok: { type: boolean }
+                  deleted: { type: integer }
+              example: { ok: true, deleted: 1 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          description: 项目不存在，或在请求期间被删除。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/Internal"
+
   /api/reports/{id}:
     parameters:
       - $ref: "#/components/parameters/reportId"
@@ -2293,131 +2345,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-        "413":
-          $ref: "#/components/responses/PayloadTooLarge"
-        "415":
-          $ref: "#/components/responses/UnsupportedMediaType"
-
-  /api/work-processes:
-    get:
-      tags: [工作链路]
-      summary: 工作链路列表
-      parameters:
-        - $ref: "#/components/parameters/projectId"
-        - $ref: "#/components/parameters/kind"
-      responses:
-        "200":
-          description: "指定项目里普通对话的工作链路。`items` 每项有 `id`、`kind`（恒为 `session`）、`title`、`intent`（这次对话要做什么）、`state`（`off`、`watching`、`paused`、`analyzing`、`retrying`、`error`）、`enabled`、`active`、`nodeCount`、`pending`、`projectId`、`projectName` 和 `updatedAt`（毫秒时间戳）。"
-          content:
-            application/json:
-              schema: { x-schema: Http.WorkProcessList }
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "503":
-          $ref: "#/components/responses/ServiceUnavailable"
-
-  /api/work-processes/detail:
-    get:
-      tags: [工作链路]
-      summary: 工作链路详情
-      parameters:
-        - $ref: "#/components/parameters/projectId"
-        - $ref: "#/components/parameters/kind"
-        - $ref: "#/components/parameters/workId"
-      responses:
-        "200":
-          description: 一条工作链路，`process` 是它的完整记录：节点、连线和当前状态。
-          content:
-            application/json:
-              schema: { x-schema: Http.WorkProcessDetail }
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-
-  /api/work-processes/revisions:
-    get:
-      tags: [工作链路]
-      summary: 工作链路里一个节点的修订记录
-      parameters:
-        - $ref: "#/components/parameters/projectId"
-        - $ref: "#/components/parameters/kind"
-        - $ref: "#/components/parameters/workId"
-        - name: nodeId
-          in: query
-          required: true
-          schema: { type: string }
-          example: node-1
-      responses:
-        "200":
-          description: "修订列表，按时间从新到旧。每项是一次修订时的整张图：`revision`（序号）、`at`（毫秒时间戳）、`nodes` 和 `edges`。"
-          content:
-            application/json:
-              schema: { x-schema: Http.WorkProcessRevisions }
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-
-  /api/work-processes/evidence:
-    get:
-      tags: [工作链路]
-      summary: 工作链路里一条证据的原文
-      parameters:
-        - $ref: "#/components/parameters/projectId"
-        - $ref: "#/components/parameters/kind"
-        - $ref: "#/components/parameters/workId"
-        - name: evidenceId
-          in: query
-          schema: { type: string }
-          example: evidence-1
-      responses:
-        "200":
-          description: "证据原文：`text` 是内容，`truncated` 为 `true` 表示内容太长被截断。"
-          content:
-            application/json:
-              schema: { x-schema: Http.WorkProcessEvidence }
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-
-  /api/work-processes/control:
-    post:
-      tags: [工作链路]
-      summary: 控制，或重新分析一条工作链路
-      parameters:
-        - $ref: "#/components/parameters/projectId"
-        - $ref: "#/components/parameters/kind"
-        - $ref: "#/components/parameters/workId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action]
-              properties:
-                action: { type: string, enum: [enable, pause, analyze, retry] }
-            example: { action: pause }
-      responses:
-        "200":
-          description: 操作后的工作链路。
-          content:
-            application/json:
-              schema: { x-schema: Http.WorkProcessDetail }
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -3614,7 +3541,9 @@ paths:
       tags: [安全检查]
       summary: 提交一次安全检查
       description: |-
-        提交后新建一个安全检查工程（Swarm 团队）并立即开始，进度和结果通过 WebSocket 的 `engines`、`engine_update`、`engine_post`、`engine_commander_event`、`engine_member_event` 等消息跟进。协调者用工程输入读取工具分批读取规则，再组建执行者与验证者分工执行和复核。
+        提交后新建一个安全检查工程（Swarm 团队）。默认立即开始；`input.manualStart` 为 `true` 时只保存不启动，
+        状态为 `paused`、`startedAt` 为 `null`，之后通过 WebSocket 的 `engine_resume` 手动启动（启动前才检查环境）。
+        进度和结果通过 WebSocket 的 `engines`、`engine_update`、`engine_post`、`engine_commander_event`、`engine_member_event` 等消息跟进。协调者用工程输入读取工具分批读取规则，再组建执行者与验证者分工执行和复核。
 
         - `projectId`：在哪个项目里检查。
         - `requestId`：调用方生成的唯一 ID。同一个 `requestId` 重复提交返回同一个工程，不会重复执行；
@@ -3623,7 +3552,8 @@ paths:
         - `input`：工程的设置，`name`（工程名称）、`limits`（`concurrency`、`roundLimit`、`maxRetries`、
           `tokenLimit`、`timeLimitMin`）和 `reportTemplateId`（总报告所用模板的 ID，Markdown 模板或 HTML 模板都可以，
           没有默认值，不传回 `400`）必填；可选 `targets`（每行一个目标）、`presetIds`、`presetOptional`、
-          `verifiersEnabled`（是否启用独立验证者，省略默认开启）、`gateMode`（`auto` 或 `ai`）和 `schedule`（定时计划）。
+          `verifiersEnabled`（是否启用独立验证者，省略默认开启）、`gateMode`（`auto` 或 `ai`）、`schedule`（定时计划）和
+          `manualStart`（是否手动启动，`true` 表示只保存不启动，不能与 `schedule` 同时设置）。
         - `credentials`：选中的凭据，每项带 `id` 和 `revision`，只作为本轮的检查目标。
         - `requirements`：本轮的补充要求。
 
@@ -4505,20 +4435,6 @@ components:
       schema: { type: string, format: uuid }
       example: "6f1c2a3e-8b4d-4c2a-9f1e-2d3c4b5a6978"
       description: 报告的 ID。
-    kind:
-      name: kind
-      in: query
-      required: true
-      schema: { type: string, enum: [session] }
-      example: session
-      description: "工作链路只属于普通对话，取值固定为 `session`；取值不是 `session` 时回 `400`，文案为「请指定项目与对话类型（工程模式已改为协作画板，不再提供工作链路反推）」。工程模式不再提供工作链路：工程页的协作画板按成员展示消息、分工、成果与复核。工程成员的会话不出现在 session 列表里，用它们的 ID 请求会回 `400` 或 `404`。"
-    workId:
-      name: id
-      in: query
-      required: true
-      schema: { type: string, pattern: "^[a-zA-Z0-9._:-]{1,200}$" }
-      example: session-1
-      description: 对话的 ID。
     flowId:
       name: flowId
       in: path

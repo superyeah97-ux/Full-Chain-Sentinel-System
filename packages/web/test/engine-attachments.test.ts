@@ -87,6 +87,7 @@ test.each([
 	{ id: "ctf-jeopardy", name: "CTF 竞赛-夺旗" },
 	{ id: "code-audit", name: "代码审计" },
 	{ id: "impersonation-mapping", name: "仿冒资产网站测绘" },
+	{ id: "darklink-scan", name: "暗链扫描" },
 ])("$name is a protected built-in alongside custom command doctrines", ({ id, name }) => {
 	const root = mkdtempSync(join(tmpdir(), "engine-doctrines-"));
 	roots.push(root);
@@ -98,6 +99,21 @@ test.each([
 	if (!custom) throw new Error("Custom doctrine was not saved");
 	expect(resolveDoctrines(root, [id, custom.id])).toEqual([builtin, custom]);
 	expect(listDoctrines(root).find((doctrine) => doctrine.id === id)).toEqual(builtin);
+});
+
+test("the dark link scan doctrine takes URLs or server addresses and checks comments plus hidden external links", () => {
+	const root = mkdtempSync(join(tmpdir(), "engine-doctrines-"));
+	roots.push(root);
+	const builtin = listDoctrines(root).find((doctrine) => doctrine.id === "darklink-scan");
+	expect(builtin).toMatchObject({ name: "暗链扫描", builtin: true });
+	// The wizard's card and the doctrine page show the first line alone, so it says what the run does.
+	expect(builtin?.text.split("\n")[0]).toContain("暗链");
+	expect(builtin?.targetsHint).toContain("URL");
+	expect(builtin?.targetsHint).toContain("目标服务器地址");
+	// The body has to name both kinds of candidates and the closing step the coordinator owns.
+	expect(builtin?.text).toContain("HTML 注释");
+	expect(builtin?.text).toContain("隐藏外链");
+	expect(builtin?.text).toContain("swarm_finish");
 });
 
 test("a code audit engagement retains its doctrine and injects the audit brief on resume", () => {
@@ -134,6 +150,11 @@ test("a code audit engagement retains its doctrine and injects the audit brief o
 		expect(brief).toContain("api_model_read");
 		expect(brief).toContain("做业务建模");
 		expect(brief).toContain("不重复做");
+		// Normal features that move controllable data into an execution/load boundary count too.
+		expect(brief).toContain("功能攻击面清单");
+		expect(brief).toContain("权限校验正确、功能合理、设计如此、仅后台管理员可触发，都不是排除理由");
+		expect(brief).toContain("后台模板/插件/主题/规则导入");
+		expect(brief).toContain("不要降级为不上报的待核实项");
 		expect(brief).toContain("/work/source");
 		expect(brief).not.toContain("CTF 竞赛-夺旗");
 	} finally {

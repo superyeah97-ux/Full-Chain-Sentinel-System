@@ -2,7 +2,7 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$comment": "由 scripts/generate-contract-api.mjs 生成，不要手改。WebSocket `/ws` 上每一种消息的结构、样例和服务端的回应。",
 	"title": "全链哨兵 WebSocket 消息",
-	"description": "一帧一条 JSON 对象，`type` 是消息名，其余字段平铺在同一层。`messages.client` 是浏览器发给服务端的 254 种，`messages.server` 是服务端发给浏览端的 137 种。\n每条的 `schema` 指向 `$defs` 里的 JSON Schema（draft 2020-12），`example` 是一个符合它的样例。\n上行消息另有 `replies`（只回给发出消息的连接的消息）、`broadcasts`（发给所有连接的消息）、`failures`（处理失败时回的 `error` 文案）；\n下行消息另有 `sentWhen`（什么情况下发出）。`domain` 是功能域，完整说明在 docs/contract/websocket/<domain>.md。\n每种消息的完整说明在 docs/contract/websocket/ 下，先读 connection.md。",
+	"description": "一帧一条 JSON 对象，`type` 是消息名，其余字段平铺在同一层。`messages.client` 是浏览器发给服务端的 265 种，`messages.server` 是服务端发给浏览端的 138 种。\n每条的 `schema` 指向 `$defs` 里的 JSON Schema（draft 2020-12），`example` 是一个符合它的样例。\n上行消息另有 `replies`（只回给发出消息的连接的消息）、`broadcasts`（发给所有连接的消息）、`failures`（处理失败时回的 `error` 文案）；\n下行消息另有 `sentWhen`（什么情况下发出）。`domain` 是功能域，完整说明在 docs/contract/websocket/<domain>.md。\n每种消息的完整说明在 docs/contract/websocket/ 下，先读 connection.md。",
 	"connection": {
 		"path": "/ws",
 		"url": "{{wsHost}}/ws",
@@ -124,7 +124,7 @@
 		"devices": {
 			"title": "安卓与 iOS 设备",
 			"document": "../websocket/devices.md",
-			"client": 14,
+			"client": 15,
 			"server": 2
 		},
 		"credentials-mcp": {
@@ -142,8 +142,8 @@
 		"engine": {
 			"title": "工程模式",
 			"document": "../websocket/engine.md",
-			"client": 22,
-			"server": 11
+			"client": 32,
+			"server": 12
 		},
 		"plugins": {
 			"title": "插件与插件主机",
@@ -2976,8 +2976,8 @@
 			},
 			"export_assets": {
 				"domain": "assets",
-				"description": "把当前筛选出的资产导出成 Markdown。",
-				"fields": "`filters`（可选）：SentinelAssetFilters",
+				"description": "把当前筛选出的资产导出成 Markdown（默认）或 Excel 工作簿（`format` 为 `xlsx`）。两种格式都导出符合筛选的全部资产，不受分页限制：Excel 包含「资产清单」「测试记录」「关联漏洞」三张表。",
+				"fields": "`filters`（可选）：SentinelAssetFilters；`format`（可选）：SentinelAssetExportFormat，`markdown`（默认）或 `xlsx`",
 				"replies": [
 					"assets_export"
 				],
@@ -2994,7 +2994,8 @@
 						"status": "pending",
 						"tested": false,
 						"search": "text"
-					}
+					},
+					"format": "xlsx"
 				}
 			},
 			"get_asset_config": {
@@ -3615,6 +3616,26 @@
 					"type": "ios_set_listen",
 					"host": "0.0.0.0",
 					"port": 9945
+				}
+			},
+			"set_frida_port": {
+				"domain": "devices",
+				"description": "设置控制台全局 Frida 端口，安卓与 iOS 的 Frida 工具和内置反调试脚本共用（默认 27042）。",
+				"fields": "`port`：number。frida-server 监听端口（1-65535），安卓与 iOS 共用，默认 27042",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"droid_state",
+					"ios_state"
+				],
+				"failures": "`端口必须在 1-65535 之间`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.set_frida_port"
+				},
+				"example": {
+					"type": "set_frida_port",
+					"port": 47042
 				}
 			},
 			"ios_state": {
@@ -4407,7 +4428,7 @@
 					"engine_update",
 					"sessions"
 				],
-				"failures": "`未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程能力开关格式错误`、`验证者开关格式错误`、`工程名称不能为空`、`请填写蜂群名称`、`请填写任务说明`、`目标列表不能为空（一行一个目标，可带备注）`、`请至少选择一个指挥思路`、`未配置守门模型：请在 设置 → 模型 给「守门模型」选一条模型（或让它跟随主模型）后再选「AI 裁判」`、`请选择报告类型和模板`、`报告模板不存在或已删除，请重新选择。`、`定时计划无效`、`计划时区无效，请重新打开页面后再试`、`开始时间必须晚于当前时间`、`暂停时间和恢复时间必须同时填写，或同时留空`、`暂停时间必须晚于开始时间`、`恢复时间必须晚于暂停时间`、`最晚停止时间必须晚于最后一次计划动作`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
+				"failures": "`未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程能力开关格式错误`、`验证者开关格式错误`、`手动启动开关格式错误`、`不能同时设置定时计划和手动启动`、`工程名称不能为空`、`请填写蜂群名称`、`请填写任务说明`、`目标列表不能为空（一行一个目标，可带备注）`、`请至少选择一个指挥思路`、`未配置守门模型：请在 设置 → 模型 给「守门模型」选一条模型（或让它跟随主模型）后再选「AI 裁判」`、`请选择报告类型和模板`、`报告模板不存在或已删除，请重新选择。`、`定时计划无效`、`计划时区无效，请重新打开页面后再试`、`开始时间必须晚于当前时间`、`暂停时间和恢复时间必须同时填写，或同时留空`、`暂停时间必须晚于开始时间`、`恢复时间必须晚于暂停时间`、`最晚停止时间必须晚于最后一次计划动作`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
 				"schema": {
 					"$ref": "#/$defs/Ws.client.engine_create"
 				},
@@ -4434,8 +4455,10 @@
 							"droid": false,
 							"ios": false,
 							"credentials": true,
-							"localBoard": false
+							"localBoard": false,
+							"hives": false
 						},
+						"manualStart": false,
 						"schedule": {
 							"timezone": "text",
 							"startAt": 1763973000000,
@@ -4445,6 +4468,287 @@
 							"repeatDaily": false
 						}
 					}
+				}
+			},
+			"engine_group_create": {
+				"domain": "engine",
+				"description": "一次创建一个任务组，并把拆出来的多个任务按顺序放进队列。组内的任务一开始都是 `queued`（尚未启动，`startedAt` 为 `null`），任务组按 `concurrency` 并发上限自动调度：只有 `running` 和 `paused` 的任务占名额，`queued` 不占；名额空出时按组内顺序（`groupSeq`）启动下一个。已暂停（`paused`）的任务也继续占名额，直到它被继续、终止或重新完成。",
+				"fields": "`name`：string；`concurrency`：number；`inputs`：SentinelEngineCreateInput[]；`start`：`\"now\" | \"manual\"`（可选）",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"environment",
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`请先创建或选择一个项目，工程属于项目`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`任务组名称不能为空`、`任务组至少需要 2 个任务`、`任务组内任务不能单独设置启动方式`、`任务组内任务的类型必须一致`、`任务组并发上限超出范围`、`工程能力开关格式错误`、`验证者开关格式错误`、`工程名称不能为空`、`请填写蜂群名称`、`请填写任务说明`、`目标列表不能为空（一行一个目标，可带备注）`、`请至少选择一个指挥思路`、`未配置守门模型：请在 设置 → 模型 给「守门模型」选一条模型（或让它跟随主模型）后再选「AI 裁判」`、`请选择报告类型和模板`、`报告模板不存在或已删除，请重新选择。`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_create"
+				},
+				"example": {
+					"type": "engine_group_create",
+					"name": "示例文本",
+					"concurrency": 2,
+					"inputs": [
+						{
+							"kind": "team",
+							"brief": "示例文本",
+							"name": "示例文本 1",
+							"presetIds": [
+								"preset-1"
+							],
+							"presetOptional": false,
+							"verifiersEnabled": false,
+							"limits": {
+								"concurrency": 2,
+								"roundLimit": 3,
+								"tokenLimit": 3,
+								"timeLimitMin": 3,
+								"maxRetries": 100
+							},
+							"gateMode": "ai",
+							"capabilities": {
+								"droid": false,
+								"ios": false,
+								"credentials": true,
+								"localBoard": false,
+								"hives": false
+							}
+						},
+						{
+							"kind": "team",
+							"brief": "示例文本",
+							"name": "示例文本 2",
+							"presetIds": [
+								"preset-1"
+							],
+							"presetOptional": false,
+							"verifiersEnabled": false,
+							"limits": {
+								"concurrency": 2,
+								"roundLimit": 3,
+								"tokenLimit": 3,
+								"timeLimitMin": 3,
+								"maxRetries": 100
+							},
+							"gateMode": "ai",
+							"capabilities": {
+								"droid": false,
+								"ios": false,
+								"credentials": true,
+								"localBoard": false,
+								"hives": false
+							}
+						}
+					],
+					"start": "now"
+				}
+			},
+			"engine_group_set_concurrency": {
+				"domain": "engine",
+				"description": "调整任务组的并发上限。只对 `active` 或 `paused` 的任务组有效；`completed` 或 `stopped` 的任务组回 `已完成或已终止的任务组不能调整并发上限`。`concurrency` 必须是 1 到组内任务数之间的整数，否则回 `任务组并发上限超出范围`；与当前值相同则不做任何事。",
+				"fields": "`id`：string；`concurrency`：number",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`已完成或已终止的任务组不能调整并发上限`、`任务组并发上限超出范围`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_set_concurrency"
+				},
+				"example": {
+					"type": "engine_group_set_concurrency",
+					"id": "group-1",
+					"concurrency": 2
+				}
+			},
+			"engine_group_pause": {
+				"domain": "engine",
+				"description": "只暂停任务组的调度，不停止正在运行的任务：已经在运行或已暂停的成员保持原状并继续占名额，排队中的任务不会启动。只有 `active` 的任务组可以暂停；其他状态回 `只有调度中的任务组才能暂停调度`。暂停后 `pauseNote` 为「操作员暂停调度」。之后用 `engine_group_resume` 继续调度；暂停期间成员自然结束，全部成员都结束时任务组也会自动变为 `completed`。",
+				"fields": "`id`：string",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`只有调度中的任务组才能暂停调度`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_pause"
+				},
+				"example": {
+					"type": "engine_group_pause",
+					"id": "group-1"
+				}
+			},
+			"engine_group_resume": {
+				"domain": "engine",
+				"description": "启动一个手动保存、尚未启动的任务组，或恢复一个暂停调度的任务组。`stopped` 回 `任务组已终止，不能继续`，`completed` 回 `任务组已结束，不能继续`，已经 `active` 时直接返回（不重复触发调度）。首次启动会记录 `startedAt`；恢复时清除 `pauseNote` 与 `endedAt`，状态回到 `active`，然后立刻按组内顺序补位启动排队任务。",
+				"fields": "`id`：string",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`任务组不存在`、`任务组已终止，不能继续`、`任务组已结束，不能继续`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_resume"
+				},
+				"example": {
+					"type": "engine_group_resume",
+					"id": "group-1"
+				}
+			},
+			"engine_group_stop": {
+				"domain": "engine",
+				"description": "终止整个任务组：先把任务组本身标记为 `stopped`（`pauseNote` 为「操作员终止任务组」，记录 `endedAt`），再终止所有 `running` 与 `paused` 成员，并把 `queued` 成员直接标记为 `stopped`（`pauseNote` 为「任务组已终止，任务未启动」）。终止后任务组不能恢复，也不能再调整并发上限；`completed` 或 `stopped` 的任务组回 `已完成或已终止的任务组不能终止`。任务组内成员也可以按单任务规则单独终止，但整组终止请用这条消息。",
+				"fields": "`id`：string",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`已完成或已终止的任务组不能终止`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_stop"
+				},
+				"example": {
+					"type": "engine_group_stop",
+					"id": "group-1"
+				}
+			},
+			"engine_group_delete": {
+				"domain": "engine",
+				"description": "删除一个已结束的任务组，以及组内全部任务（成员、黑板消息、分工、成果、复核记录与报告版本一并删除）。只允许删除 `completed` 或 `stopped` 的任务组，否则回 `只有已终止或已完成的任务组才能删除`。删除后任务组从列表消失，相关任务也不能再单独访问。",
+				"fields": "`id`：string",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`只有已终止或已完成的任务组才能删除`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_delete"
+				},
+				"example": {
+					"type": "engine_group_delete",
+					"id": "group-1"
+				}
+			},
+			"engine_group_start_members": {
+				"domain": "engine",
+				"description": "在任务组里启动勾选中的排队中任务。`ids` 必须非空且每个 id 都属于该任务组：为空回 `请选择要操作的任务`，任一 id 不属于该任务组回 `选中的任务不属于该任务组`。任务组已终止回 `任务组已终止，不能继续`，已结束回 `任务组已结束，不能继续`，尚未启动（`paused` 且 `startedAt` 为 `null`）回 `任务组尚未启动，请先启动任务组`；勾选的任务里没有 `queued` 成员回 `选中的任务中没有排队中的任务`。",
+				"fields": "`id`：string；`ids`：string[]",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`请选择要操作的任务`、`选中的任务不属于该任务组`、`任务组已终止，不能继续`、`任务组已结束，不能继续`、`任务组尚未启动，请先启动任务组`、`选中的任务中没有排队中的任务`、`启动前环境检查失败：{error}`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_start_members"
+				},
+				"example": {
+					"type": "engine_group_start_members",
+					"id": "group-1",
+					"ids": [
+						"id-1"
+					]
+				}
+			},
+			"engine_group_resume_members": {
+				"domain": "engine",
+				"description": "继续任务组里勾选中的已暂停任务。`ids` 必须非空且每个 id 都属于该任务组：为空回 `请选择要操作的任务`，任一 id 不属于该任务组回 `选中的任务不属于该任务组`。任务组已终止回 `任务组已终止，不能继续`，已结束回 `任务组已结束，不能继续`，尚未启动回 `任务组尚未启动，请先启动任务组`；勾选的任务里没有 `paused` 成员回 `选中的任务中没有已暂停的任务`。",
+				"fields": "`id`：string；`ids`：string[]",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`请选择要操作的任务`、`选中的任务不属于该任务组`、`任务组已终止，不能继续`、`任务组已结束，不能继续`、`任务组尚未启动，请先启动任务组`、`选中的任务中没有已暂停的任务`、`工程不存在`、`只有已暂停的工程或已终止的蜂群才能继续`、`工程还没有报告模板：请先选择报告类型和模板`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_resume_members"
+				},
+				"example": {
+					"type": "engine_group_resume_members",
+					"id": "group-1",
+					"ids": [
+						"id-1"
+					]
+				}
+			},
+			"engine_group_pause_members": {
+				"domain": "engine",
+				"description": "暂停任务组里勾选中的运行中任务（批量「暂停」，不是终止）。`ids` 必须非空且每个 id 都属于该任务组：为空回 `请选择要操作的任务`，任一 id 不属于该任务组回 `选中的任务不属于该任务组`；勾选的任务里没有 `running` 成员回 `选中的任务中没有运行中的任务`。只对勾选中的 `running` 成员调用单任务暂停，变成 `paused` 并保留并发名额，之后可以继续。暂停不会改变任务组自身的调度状态与 `pauseNote`；任务组处于暂停调度时也可以暂停其中的运行中任务。",
+				"fields": "`id`：string；`ids`：string[]",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`请选择要操作的任务`、`选中的任务不属于该任务组`、`选中的任务中没有运行中的任务`、`工程不存在`、`只有运行中的工程才能暂停`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_pause_members"
+				},
+				"example": {
+					"type": "engine_group_pause_members",
+					"id": "group-1",
+					"ids": [
+						"id-1"
+					]
+				}
+			},
+			"engine_group_abort_members": {
+				"domain": "engine",
+				"description": "终止任务组里勾选中的未结束任务（批量「终止」，不是暂停）。`ids` 必须非空且每个 id 都属于该任务组：为空回 `请选择要操作的任务`，任一 id 不属于该任务组回 `选中的任务不属于该任务组`。任务组已终止回 `任务组已终止，不能终止任务`，已结束回 `任务组已结束，不能终止任务`；勾选的任务里没有未结束（`queued`、`running`、`paused`）成员回 `选中的任务中没有可终止的任务`。",
+				"fields": "`id`：string；`ids`：string[]",
+				"replies": [
+					"error"
+				],
+				"broadcasts": [
+					"engines",
+					"engine_group_update",
+					"engine_update",
+					"sessions"
+				],
+				"failures": "`未配置配置目录，无法使用工程模式`、`任务组不存在`、`请选择要操作的任务`、`选中的任务不属于该任务组`、`任务组已终止，不能终止任务`、`任务组已结束，不能终止任务`、`选中的任务中没有可终止的任务`、`工程不存在`",
+				"schema": {
+					"$ref": "#/$defs/Ws.client.engine_group_abort_members"
+				},
+				"example": {
+					"type": "engine_group_abort_members",
+					"id": "group-1",
+					"ids": [
+						"id-1"
+					]
 				}
 			},
 			"engine_set_gate_mode": {
@@ -4560,7 +4864,7 @@
 					"error"
 				],
 				"broadcasts": [],
-				"failures": "`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程不存在`、`只有已暂停的工程或已终止的蜂群才能继续`、`工程还没有报告模板：请先选择报告类型和模板`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
+				"failures": "`环境检查未通过`、`Docker 环境不可用（{detail}）。请在「设置 → 环境」中修复后复检。`、`工程不存在`、`只有已暂停的工程或已终止的蜂群才能继续`、`工程还没有报告模板：请先选择报告类型和模板`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`、`任务正在任务组排队，达到并发上限后会自动启动`、`任务组内已终止的任务不能单独继续`、`任务组已终止，不能继续任务`、`任务组已结束，不能继续任务`",
 				"schema": {
 					"$ref": "#/$defs/Ws.client.engine_resume"
 				},
@@ -4636,14 +4940,14 @@
 			},
 			"engine_delete": {
 				"domain": "engine",
-				"description": "删除一个工程。工程的成员、黑板消息、分工、成果、复核记录和各版总报告一并删除；运行中的工程先终止。",
+				"description": "删除一个工程。工程的成员、黑板消息、分工、成果、复核记录和各版总报告一并删除；运行中的工程先终止。任务组内的任务不能单独删除，会回 `任务组内的任务不能单独删除，请在任务组中管理`；删除整个任务组用 `engine_group_delete`。",
 				"fields": "`id`：string",
 				"replies": [],
 				"broadcasts": [
 					"engines",
 					"sessions"
 				],
-				"failures": "`工程不存在`",
+				"failures": "`工程不存在`、`任务组内的任务不能单独删除，请在任务组中管理`",
 				"schema": {
 					"$ref": "#/$defs/Ws.client.engine_delete"
 				},
@@ -4674,8 +4978,8 @@
 			},
 			"engine_steer_coordinator": {
 				"domain": "engine",
-				"description": "操作员向协调者追加要求或提问。操作员不直接往黑板上给成员发消息，也不和成员对话，介入一律经过协调者。",
-				"fields": "`id`：string；`text`：string",
+				"description": "`replaceBrief: true` 仅用于已暂停的蜂群（`kind: team`）：将 `text` 保存为当前任务说明，再建立协调者和成员的待投递消息。后续恢复时，协调者的系统提示使用新任务说明，第一次模型调用就处理待投递上下文；无需先完成一次通用恢复调用。原有成员、会话、分工和成果保留。客户端应等待匹配的 `engine_post` 和任务说明已更新的 `engine_update`，再发送 `engine_resume`。省略该字段时保持追加消息语义。",
+				"fields": "`id`：string；`text`：string；`replaceBrief?`：boolean",
 				"replies": [
 					"error"
 				],
@@ -4685,14 +4989,15 @@
 					"engine_update",
 					"sessions"
 				],
-				"failures": "`工程不存在`、`消息不能为空`、`只有运行中或已完成的工程可以向协调者追加要求`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
+				"failures": "`工程不存在`、`消息不能为空`、`只有已暂停、运行中或已完成的工程可以向协调者追加要求`、`只有已暂停的蜂群可以替换任务说明`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
 				"schema": {
 					"$ref": "#/$defs/Ws.client.engine_steer_coordinator"
 				},
 				"example": {
 					"type": "engine_steer_coordinator",
 					"id": "id-1",
-					"text": "示例文本"
+					"text": "示例文本",
+					"replaceBrief": true
 				}
 			},
 			"engine_board": {
@@ -6460,7 +6765,6 @@
 							"executor": "follow-main",
 							"verifier": "follow-main",
 							"monitor": "follow-main",
-							"workprocess": "follow-main",
 							"guard": "follow-main"
 						},
 						"reviewerAuto": true,
@@ -6508,12 +6812,6 @@
 								"followedMain": true
 							},
 							"monitor": {
-								"entryId": "m-1",
-								"entryName": "DeepSeek",
-								"modelId": "deepseek-chat",
-								"followedMain": true
-							},
-							"workprocess": {
 								"entryId": "m-1",
 								"entryName": "DeepSeek",
 								"modelId": "deepseek-chat",
@@ -8617,8 +8915,8 @@
 			},
 			"assets_export": {
 				"domain": "assets",
-				"description": "导出的 Markdown。",
-				"fields": "`filename`：string；`markdown`：string",
+				"description": "导出的资产文件。`format` 为 `markdown` 时 `content` 是 Markdown 文本；为 `xlsx` 时 `content` 是 .xlsx 文件的 Base64 内容。",
+				"fields": "`filename`：string；`format`：SentinelAssetExportFormat；`content`：string",
 				"sentWhen": "回复 `export_assets` 时，只发给发出消息的连接",
 				"schema": {
 					"$ref": "#/$defs/Ws.server.assets_export"
@@ -8626,7 +8924,8 @@
 				"example": {
 					"type": "assets_export",
 					"filename": "示例文本",
-					"markdown": "text"
+					"format": "xlsx",
+					"content": "text"
 				}
 			},
 			"assets_changed": {
@@ -9583,7 +9882,7 @@
 			"droid_state": {
 				"domain": "devices",
 				"description": "安卓设备的状态：设备、令牌、监听地址和本机的局域网地址。",
-				"fields": "`enabled`：boolean。The viewed conversation's switch; device and token lists are global.；`devices`：DroidDevice[]；`tokens`：DroidToken[]；`listen`：{ host: string; port: number } | null。The dedicated reverse listener, when it is bound.；`listenConfig`：{ host: string; port: number } | null。What the operator picked (may differ from `listen` when it failed to bind).；`lanIps`：string[]。Non-internal IPv4 addresses of the server, for the listen picker.",
+				"fields": "`enabled`：boolean。The viewed conversation's switch; device and token lists are global.；`devices`：DroidDevice[]；`tokens`：DroidToken[]；`listen`：{ host: string; port: number } | null。The dedicated reverse listener, when it is bound.；`listenConfig`：{ host: string; port: number } | null。What the operator picked (may differ from `listen` when it failed to bind).；`lanIps`：string[]。Non-internal IPv4 addresses of the server, for the listen picker.；`fridaPort`：number。Console-wide frida-server port, shared by Android and iOS tools; default 27042.",
 				"sentWhen": "回复 `droid_state` 时，只发给发出消息的连接；由 `broadcastDroidDevices` 发送",
 				"schema": {
 					"$ref": "#/$defs/Ws.server.droid_state"
@@ -9648,13 +9947,14 @@
 					"lanIps": [
 						"192.168.10.43",
 						"10.211.55.2"
-					]
+					],
+					"fridaPort": 27042
 				}
 			},
 			"ios_state": {
 				"domain": "devices",
 				"description": "iOS 设备的状态：设备、令牌、监听地址、本机的局域网地址和证书指纹。",
-				"fields": "`enabled`：boolean。The viewed conversation's switch; device and token lists are global.；`devices`：IosDevice[]；`tokens`：IosToken[]；`listen`：{ host: string; port: number } | null；`listenConfig`：{ host: string; port: number } | null；`lanIps`：string[]；`certPin`：string | null。SHA-256 of the console's leaf certificate, for wss pinning.",
+				"fields": "`enabled`：boolean。The viewed conversation's switch; device and token lists are global.；`devices`：IosDevice[]；`tokens`：IosToken[]；`listen`：{ host: string; port: number } | null；`listenConfig`：{ host: string; port: number } | null；`lanIps`：string[]；`certPin`：string | null。SHA-256 of the console's leaf certificate, for wss pinning.；`fridaPort`：number。Console-wide frida-server port, shared by Android and iOS tools; default 27042.",
 				"sentWhen": "回复 `ios_state` 时，只发给发出消息的连接；由 `broadcastIosDevices` 发送",
 				"schema": {
 					"$ref": "#/$defs/Ws.server.ios_state"
@@ -9728,7 +10028,8 @@
 						"192.168.10.43",
 						"10.211.55.2"
 					],
-					"certPin": "9a5c3f7e1b8d2a4f6c0e9b7d5a3c1f8e2b6d4a0c8f7e5b3d1a9c6f4e2b0d8a6c"
+					"certPin": "9a5c3f7e1b8d2a4f6c0e9b7d5a3c1f8e2b6d4a0c8f7e5b3d1a9c6f4e2b0d8a6c",
+					"fridaPort": 27042
 				}
 			},
 			"mcp_servers": {
@@ -10467,10 +10768,46 @@
 						"kind": "engagement",
 						"brief": null,
 						"goal": null,
+						"hives": [
+							{
+								"id": "hive-1",
+								"engineId": "id-1",
+								"seq": 1,
+								"name": "web",
+								"handle": "web",
+								"description": "登录面与认证边界",
+								"status": "open",
+								"goal": {
+									"id": "goal-1",
+									"objective": "完成登录面越权验证",
+									"criteria": [
+										"复现越权请求并附响应"
+									],
+									"status": "active",
+									"roundsUsed": 1,
+									"noProgressStreak": 0,
+									"progress": {
+										"done": [],
+										"todo": [
+											"复现越权请求"
+										],
+										"blockers": []
+									},
+									"createdAt": 1763973000000,
+									"updatedAt": 1763973000000
+								},
+								"closedAt": null,
+								"closeNote": null,
+								"createdAt": 1763973000000,
+								"updatedAt": 1763973000000
+							}
+						],
 						"submissionSource": "text",
 						"projectId": "project-1",
 						"projectName": "示例文本",
 						"name": "示例文本",
+						"groupId": "group-1",
+						"groupSeq": 1,
 						"status": "completed",
 						"pauseNote": "示例文本",
 						"targets": [
@@ -10498,7 +10835,8 @@
 							"droid": false,
 							"ios": false,
 							"credentials": true,
-							"localBoard": true
+							"localBoard": true,
+							"hives": true
 						},
 						"createdAt": 1763973000000,
 						"startedAt": 1763973000000,
@@ -10535,6 +10873,7 @@
 							{
 								"id": "obj-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"kind": "host",
 								"label": "example.com",
 								"ref": "https://example.com",
@@ -10549,6 +10888,7 @@
 							{
 								"id": "member-2",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"role": "executor",
 								"name": "web1",
 								"handle": "web1",
@@ -10577,14 +10917,15 @@
 							{
 								"id": "assign-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"seq": 1,
 								"title": "登录面排查",
 								"objective": "验证认证边界",
+								"target": "https://example.com",
 								"objectId": "obj-1",
 								"kind": "test",
 								"sourceArtifactId": null,
 								"sourceReviewId": null,
-								"target": "https://example.com",
 								"ownerMemberId": "member-2",
 								"ownerName": "web1",
 								"verifierMemberId": "member-3",
@@ -10594,6 +10935,7 @@
 									"提供复现请求与响应"
 								],
 								"requiresReview": true,
+								"parallelIntents": false,
 								"status": "approved",
 								"latestArtifactId": "art-1",
 								"latestReviewId": "rev-1",
@@ -10605,6 +10947,7 @@
 							{
 								"id": "art-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"assignmentId": "assign-1",
 								"kind": "finding",
 								"version": 1,
@@ -10627,6 +10970,7 @@
 							{
 								"id": "rev-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"assignmentId": "assign-1",
 								"artifactId": "art-1",
 								"artifactVersion": 1,
@@ -10688,6 +11032,31 @@
 					}
 				}
 			},
+			"engine_group_update": {
+				"domain": "engine",
+				"description": "一个任务组的调度状态、并发上限、暂停说明或起止时间发生了变化。`group` 是完整的任务组：`id`、所属项目 `projectId`/`projectName`、名称 `name`、任务类型 `kind`（`engagement` 或 `team`）、并发上限 `concurrency`、状态 `status`（`active` 调度中、`paused` 已暂停调度、`completed` 全部成员已结束、`stopped` 已终止）、暂停说明 `pauseNote`、创建时间 `createdAt`、首次开始调度时间 `startedAt`（手动保存未启动时为 `null`）与结束时间 `endedAt`。`pauseNote` 会写明暂停原因（操作员暂停调度、启动前环境检查失败、某个任务启动失败、已保存等待手动启动等）。",
+				"fields": "`group`：SentinelEngineGroup",
+				"sentWhen": "任务组状态、并发上限、暂停说明或起止时间变化时由工程管理器广播；`engine_group_create`、`engine_group_set_concurrency`、`engine_group_pause`、`engine_group_resume`、`engine_group_start_members`、`engine_group_abort_members`、`engine_group_stop` 直接触发；成员全部结束、启动前环境检查失败或成员启动失败导致任务组变化时也会广播",
+				"schema": {
+					"$ref": "#/$defs/Ws.server.engine_group_update"
+				},
+				"example": {
+					"type": "engine_group_update",
+					"group": {
+						"id": "group-1",
+						"projectId": "project-1",
+						"projectName": "示例文本",
+						"name": "示例文本",
+						"kind": "team",
+						"concurrency": 2,
+						"status": "active",
+						"pauseNote": null,
+						"createdAt": 1763973000000,
+						"startedAt": 1763973000000,
+						"endedAt": null
+					}
+				}
+			},
 			"engine_commander_event": {
 				"domain": "engine",
 				"description": "协调者的一条事件：它说的话和思考、每次工具调用的参数和结果，以及状态提示。",
@@ -10730,6 +11099,7 @@
 					"post": {
 						"id": "post-1",
 						"engineId": "id-1",
+						"hiveId": "hive-1",
 						"seq": 1,
 						"authorMemberId": "member-1",
 						"authorName": "coordinator",
@@ -10762,7 +11132,7 @@
 			},
 			"engine_board": {
 				"domain": "engine",
-				"description": "一个工程的黑板全文：`posts` 是消息，`deliveries` 是每条消息对各接收成员的投递状态（`pending` 待处理、`delivered` 已送达正在处理、`acked` 已处理、`skipped` 已作废），`locks` 是当前的独占资源锁及其持有成员，`vulns` 是本工程成员提交到漏洞中枢的漏洞（不含回收站中的记录），`assets` 是本工程成员上报或测试过的资产，每项的 `memberIds` 是归属成员（首次上报的成员，以及时间线条目来源指向的成员）。",
+				"description": "一个工程的黑板全文：`posts` 是消息，`deliveries` 是每条消息对各接收成员的投递状态（`pending` 待处理、`delivered` 已送达正在处理、`acked` 已处理、`skipped` 已作废），`locks` 是当前的独占资源锁及其持有成员，`vulns` 是本工程成员提交到漏洞中枢的漏洞（不含回收站中的记录），`assets` 是本工程成员上报或测试过的资产，每项的 `memberIds` 是归属成员（首次上报的成员，以及时间线条目来源指向的成员）。开启多蜂巢分区后，`posts` 带各自所属蜂巢的 `hiveId`（工程级消息为 `null`），`locks` 带持锁成员所在蜂巢的 `hiveId`，但锁的互斥范围仍是整个工程。",
 				"fields": "`board`：SentinelSwarmBoardSnapshot",
 				"sentWhen": "回复 `engine_board` 时，只发给发出消息的连接",
 				"schema": {
@@ -10776,6 +11146,7 @@
 							{
 								"id": "post-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"seq": 1,
 								"authorMemberId": "member-1",
 								"authorName": "coordinator",
@@ -10821,6 +11192,7 @@
 						"locks": [
 							{
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"resourceKey": "account:admin",
 								"ownerMemberId": "member-2",
 								"ownerName": "web1",
@@ -11020,9 +11392,9 @@
 			},
 			"engines": {
 				"domain": "engine",
-				"description": "工程列表。每个工程的 `reportTemplate` 同 `engine_update`。",
-				"fields": "`engines`：SentinelEngine[]",
-				"sentWhen": "由 `broadcastEngines` 发送：连接建立时发给新连接；回复 `list_engines` 时发给发出消息的连接；任何修改工程的 `engine_*` 消息处理之后广播",
+				"description": "工程列表与任务组列表。每个工程的 `reportTemplate` 同 `engine_update`；`groups` 是全部任务组，结构见 `engine_group_update`。",
+				"fields": "`engines`：SentinelEngine[]；`groups`：SentinelEngineGroup[]",
+				"sentWhen": "由 `broadcastEngines` 发送：连接建立时发给新连接；回复 `list_engines` 时发给发出消息的连接；任何修改工程或任务组的消息（`engine_*` 与 `engine_group_*`）处理之后广播",
 				"schema": {
 					"$ref": "#/$defs/Ws.server.engines"
 				},
@@ -11041,10 +11413,46 @@
 							"kind": "engagement",
 							"brief": null,
 							"goal": null,
+							"hives": [
+								{
+									"id": "hive-1",
+									"engineId": "id-1",
+									"seq": 1,
+									"name": "web",
+									"handle": "web",
+									"description": "登录面与认证边界",
+									"status": "open",
+									"goal": {
+										"id": "goal-1",
+										"objective": "完成登录面越权验证",
+										"criteria": [
+											"复现越权请求并附响应"
+										],
+										"status": "active",
+										"roundsUsed": 1,
+										"noProgressStreak": 0,
+										"progress": {
+											"done": [],
+											"todo": [
+												"复现越权请求"
+											],
+											"blockers": []
+										},
+										"createdAt": 1763973000000,
+										"updatedAt": 1763973000000
+									},
+									"closedAt": null,
+									"closeNote": null,
+									"createdAt": 1763973000000,
+									"updatedAt": 1763973000000
+								}
+							],
 							"submissionSource": "text",
 							"projectId": "project-1",
 							"projectName": "示例文本",
 							"name": "示例文本",
+							"groupId": "group-1",
+							"groupSeq": 1,
 							"status": "completed",
 							"pauseNote": "示例文本",
 							"targets": [
@@ -11072,7 +11480,8 @@
 								"droid": false,
 								"ios": false,
 								"credentials": true,
-								"localBoard": true
+								"localBoard": true,
+								"hives": true
 							},
 							"createdAt": 1763973000000,
 							"startedAt": 1763973000000,
@@ -11109,6 +11518,7 @@
 								{
 									"id": "obj-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"kind": "host",
 									"label": "example.com",
 									"ref": "https://example.com",
@@ -11123,6 +11533,7 @@
 								{
 									"id": "member-2",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"role": "executor",
 									"name": "web1",
 									"handle": "web1",
@@ -11151,14 +11562,15 @@
 								{
 									"id": "assign-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"seq": 1,
 									"title": "登录面排查",
 									"objective": "验证认证边界",
+									"target": "https://example.com",
 									"objectId": "obj-1",
 									"kind": "test",
 									"sourceArtifactId": null,
 									"sourceReviewId": null,
-									"target": "https://example.com",
 									"ownerMemberId": "member-2",
 									"ownerName": "web1",
 									"verifierMemberId": "member-3",
@@ -11168,6 +11580,7 @@
 										"提供复现请求与响应"
 									],
 									"requiresReview": true,
+									"parallelIntents": false,
 									"status": "approved",
 									"latestArtifactId": "art-1",
 									"latestReviewId": "rev-1",
@@ -11179,6 +11592,7 @@
 								{
 									"id": "art-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"assignmentId": "assign-1",
 									"kind": "finding",
 									"version": 1,
@@ -11201,6 +11615,7 @@
 								{
 									"id": "rev-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"assignmentId": "assign-1",
 									"artifactId": "art-1",
 									"artifactVersion": 1,
@@ -11259,6 +11674,21 @@
 									"autoResume": true
 								}
 							]
+						}
+					],
+					"groups": [
+						{
+							"id": "group-1",
+							"projectId": "project-1",
+							"projectName": "示例文本",
+							"name": "示例文本",
+							"kind": "team",
+							"concurrency": 2,
+							"status": "active",
+							"pauseNote": null,
+							"createdAt": 1763973000000,
+							"startedAt": 1763973000000,
+							"endedAt": null
 						}
 					]
 				}
@@ -18596,7 +19026,6 @@
 				"commander",
 				"executor",
 				"monitor",
-				"workprocess",
 				"guard"
 			]
 		},
@@ -18747,16 +19176,6 @@
 									"type": "null"
 								}
 							]
-						},
-						"workprocess": {
-							"anyOf": [
-								{
-									"$ref": "#/$defs/SentinelResolvedModelView"
-								},
-								{
-									"type": "null"
-								}
-							]
 						}
 					},
 					"required": [
@@ -18768,7 +19187,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				},
@@ -18807,9 +19225,6 @@
 						},
 						"verifier": {
 							"type": "string"
-						},
-						"workprocess": {
-							"type": "string"
 						}
 					},
 					"required": [
@@ -18821,7 +19236,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				}
@@ -20908,6 +21322,10 @@
 				"droid": {
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
+				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
 				},
 				"ios": {
 					"type": "boolean",
@@ -24882,6 +25300,12 @@
 				"type": {
 					"const": "export_assets"
 				},
+				"format": {
+					"enum": [
+						"markdown",
+						"xlsx"
+					]
+				},
 				"filters": {
 					"$ref": "#/$defs/SentinelAssetFilters"
 				}
@@ -25471,17 +25895,28 @@
 				"type": {
 					"const": "assets_export"
 				},
-				"filename": {
+				"format": {
+					"$ref": "#/$defs/SentinelAssetExportFormat"
+				},
+				"content": {
 					"type": "string"
 				},
-				"markdown": {
+				"filename": {
 					"type": "string"
 				}
 			},
 			"required": [
 				"type",
 				"filename",
-				"markdown"
+				"format",
+				"content"
+			]
+		},
+		"SentinelAssetExportFormat": {
+			"description": "Export format: Markdown text, or an Excel workbook as Base64.",
+			"enum": [
+				"markdown",
+				"xlsx"
 			]
 		},
 		"Ws.server.assets_changed": {
@@ -27657,6 +28092,21 @@
 				"port"
 			]
 		},
+		"Ws.client.set_frida_port": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "set_frida_port"
+				},
+				"port": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"type",
+				"port"
+			]
+		},
 		"Ws.client.ios_state": {
 			"type": "object",
 			"properties": {
@@ -27763,6 +28213,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"description": "Non-internal IPv4 addresses of the server, for the listen picker.",
@@ -27822,7 +28276,8 @@
 				"tokens",
 				"listen",
 				"listenConfig",
-				"lanIps"
+				"lanIps",
+				"fridaPort"
 			]
 		},
 		"DroidDevice": {
@@ -27934,6 +28389,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"items": {
@@ -27991,7 +28450,8 @@
 				"listen",
 				"listenConfig",
 				"lanIps",
-				"certPin"
+				"certPin",
+				"fridaPort"
 			]
 		},
 		"IosDevice": {
@@ -30183,7 +30643,7 @@
 				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
+					"description": "What the run's member sessions may mount. `droid`, `ios`, `credentials` and `hives` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"doctrines": {
 					"type": "array",
@@ -30210,6 +30670,10 @@
 				},
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
+				},
+				"manualStart": {
+					"type": "boolean",
+					"description": "When true, the engine is saved without checking the environment or starting the coordinator; the operator starts it later with `engine_resume`. Cannot be combined with `schedule`."
 				},
 				"name": {
 					"type": "string"
@@ -30239,7 +30703,7 @@
 				},
 				"verifiersEnabled": {
 					"type": "boolean",
-					"description": "Whether this run may use independent verifiers and reviews; omitted means enabled."
+					"description": "Whether this run may use independent verifiers and reviews; omitted defaults off for a new run (both team and engagement)."
 				}
 			},
 			"required": [
@@ -30321,6 +30785,209 @@
 			"required": [
 				"timezone",
 				"startAt"
+			]
+		},
+		"Ws.client.engine_group_create": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_create"
+				},
+				"concurrency": {
+					"type": "number",
+					"description": "Max member runs occupying a slot (running or paused), 1..inputs.length."
+				},
+				"inputs": {
+					"type": "array",
+					"description": "One create input per task, in queue order; at least 2. Must not set schedule or manualStart.",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineCreateInput"
+					}
+				},
+				"name": {
+					"type": "string",
+					"description": "Task group name, trimmed; required."
+				},
+				"start": {
+					"description": "\"manual\" saves the group pending; omitted or \"now\" starts dispatching immediately.",
+					"enum": [
+						"manual",
+						"now"
+					]
+				}
+			},
+			"required": [
+				"type",
+				"name",
+				"concurrency",
+				"inputs"
+			]
+		},
+		"Ws.client.engine_group_set_concurrency": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_set_concurrency"
+				},
+				"concurrency": {
+					"type": "number"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"concurrency"
+			]
+		},
+		"Ws.client.engine_group_pause": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_pause"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_resume": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_resume"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_stop": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_stop"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_delete": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_delete"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_start_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_start_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_resume_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_resume_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_pause_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_pause_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_abort_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_abort_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
 			]
 		},
 		"Ws.client.engine_set_gate_mode": {
@@ -30532,6 +31199,9 @@
 				},
 				"id": {
 					"type": "string"
+				},
+				"replaceBrief": {
+					"type": "boolean"
 				},
 				"text": {
 					"type": "string"
@@ -30745,6 +31415,27 @@
 						}
 					]
 				},
+				"groupId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Task group this run belongs to; null when created on its own."
+				},
+				"groupSeq": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "1-based order inside its task group; null outside a group."
+				},
+				"hives": {
+					"type": "array",
+					"description": "Hive partitions when multi-hive is enabled; empty otherwise and for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmHive"
+					}
+				},
 				"id": {
 					"type": "string"
 				},
@@ -30901,7 +31592,7 @@
 				},
 				"verifiersEnabled": {
 					"type": "boolean",
-					"description": "Whether this run may use independent verifier members and reviews. Defaults true when omitted."
+					"description": "Whether this run may use independent verifier members and reviews. Older records without it read as enabled."
 				}
 			},
 			"required": [
@@ -30971,6 +31662,13 @@
 					"items": {
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -31068,6 +31766,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this assignment belongs to; null for non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -31102,6 +31807,10 @@
 				},
 				"ownerName": {
 					"type": "string"
+				},
+				"parallelIntents": {
+					"type": "boolean",
+					"description": "Whether the coordinator enabled multi-intent dispatch (explore_intents) for this assignment. Defaults to false; only the coordinator can turn it on or off."
 				},
 				"requiresReview": {
 					"type": "boolean",
@@ -31172,6 +31881,7 @@
 				"scopeRules",
 				"criteria",
 				"requiresReview",
+				"parallelIntents",
 				"sourceArtifactId",
 				"sourceReviewId",
 				"status",
@@ -31206,6 +31916,10 @@
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
 				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
+				},
 				"ios": {
 					"type": "boolean",
 					"description": "Worker sessions mount the iOS toolset; independent of Android."
@@ -31219,7 +31933,8 @@
 				"droid",
 				"ios",
 				"credentials",
-				"localBoard"
+				"localBoard",
+				"hives"
 			]
 		},
 		"SentinelTeamGoal": {
@@ -31398,6 +32113,88 @@
 				"active"
 			]
 		},
+		"SentinelSwarmHive": {
+			"type": "object",
+			"description": "One partition of a multi-hive Swarm run (多蜂巢分区). Each hive owns its members, blackboard posts, objects, assignments, artifacts, reviews and coordinator Goal. The coordinator sees every hive; a member only reads and is woken inside its own hive. Project-level assets, vulnerabilities, credentials and authorization stay shared.",
+			"properties": {
+				"description": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"closedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"closeNote": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"goal": {
+					"description": "Coordinator-only Goal of this hive; null before it is set.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelTeamGoal"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"handle": {
+					"type": "string",
+					"description": "Normalized name used to resolve hive references case-insensitively."
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"seq": {
+					"type": "number",
+					"description": "Monotonic 1-based creation order inside the engine."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmHiveStatus"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"seq",
+				"name",
+				"handle",
+				"description",
+				"status",
+				"goal",
+				"closedAt",
+				"closeNote",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmHiveStatus": {
+			"description": "Lifecycle of one hive partition inside a multi-hive Swarm run.",
+			"enum": [
+				"open",
+				"closed"
+			]
+		},
 		"SentinelEngineKind": {
 			"description": "What an execution is: a penetration-testing engagement (工程) bound to targets, doctrines and a report, or a generic multi-agent team (蜂群) driven by a task brief with an optional report.",
 			"enum": [
@@ -31425,6 +32222,13 @@
 				"handle": {
 					"type": "string",
 					"description": "Case-insensitive normalized mention handle, unique inside the engine."
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this member belongs to; null when multi-hive is off and for the coordinator."
 				},
 				"id": {
 					"type": "string"
@@ -31573,6 +32377,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this object belongs to; null for engine-level targets and non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -31804,6 +32615,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -31942,9 +32760,10 @@
 			]
 		},
 		"SentinelEngineStatus": {
-			"description": "Lifecycle of one engineering run.",
+			"description": "Lifecycle of one engineering run. \"queued\" waits for a slot in its task group.",
 			"enum": [
 				"completed",
+				"queued",
 				"scheduled",
 				"running",
 				"paused",
@@ -32150,6 +32969,95 @@
 				"paused"
 			]
 		},
+		"Ws.server.engine_group_update": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_update"
+				},
+				"group": {
+					"$ref": "#/$defs/SentinelEngineGroup"
+				}
+			},
+			"required": [
+				"type",
+				"group"
+			]
+		},
+		"SentinelEngineGroup": {
+			"type": "object",
+			"description": "One task group created from split tasks: at most `concurrency` member runs may occupy a slot (running or paused) at the same time; the rest wait in order and start as slots free up.",
+			"properties": {
+				"concurrency": {
+					"type": "number",
+					"description": "Max member runs occupying a slot (running or paused) at once."
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"endedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelEngineKind",
+					"description": "Run kind shared by every member of the group."
+				},
+				"name": {
+					"type": "string"
+				},
+				"pauseNote": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Why scheduling is paused; null when not paused."
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"projectName": {
+					"type": "string"
+				},
+				"startedAt": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "When scheduling first started; null while a manually saved group waits to start."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelEngineGroupStatus"
+				}
+			},
+			"required": [
+				"id",
+				"projectId",
+				"projectName",
+				"name",
+				"kind",
+				"concurrency",
+				"status",
+				"pauseNote",
+				"createdAt",
+				"startedAt",
+				"endedAt"
+			]
+		},
+		"SentinelEngineGroupStatus": {
+			"description": "Scheduling state of a task group created from split tasks.",
+			"enum": [
+				"completed",
+				"active",
+				"paused",
+				"stopped"
+			]
+		},
 		"Ws.server.engine_commander_event": {
 			"type": "object",
 			"properties": {
@@ -32230,6 +33138,13 @@
 					"items": {
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this post belongs to; null for engine-level notices and non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -32490,6 +33405,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive of the member or assignment holding the lock; null for non-hive runs."
+				},
 				"ownerMemberId": {
 					"type": "string"
 				},
@@ -32697,11 +33619,18 @@
 					"items": {
 						"$ref": "#/$defs/SentinelEngine"
 					}
+				},
+				"groups": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineGroup"
+					}
 				}
 			},
 			"required": [
 				"type",
-				"engines"
+				"engines",
+				"groups"
 			]
 		},
 		"Ws.server.engine_task_events": {

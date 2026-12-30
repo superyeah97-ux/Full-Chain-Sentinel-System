@@ -1,6 +1,6 @@
 # 全链哨兵 Full Chain Sentinel System
 
-**简体中文** | [English](README.en.md) · **版本 2.3.10**
+**简体中文** | [English](README.en.md) · **版本 2.4.1**
 
 知攻善防实验室出品，基于 [pi](https://github.com/earendil-works/pi) 的授权渗透测试 Agent。通过中英文 Web 控制台，统一管理 Web、小程序与移动端测试、项目环境、审批和证据。
 
@@ -56,7 +56,7 @@ Windows 解压 `sentinel-web-windows-x64.zip` 后，在 PowerShell 运行 `.\sen
 
 在对话中描述授权范围和目标，默认使用审批模式。移动端测试需先接入设备，再启用当前会话的对应工具。
 
-按任务需要开启额外能力：项目页的「流量审计」、对话中的「凭据中心」「报告中心」「工作链路」。流量审计和凭据访问默认关闭；报告需要先选择类型和模板。接入外部工具见 [MCP 使用教程](docs/mcp.md)。
+按任务需要开启额外能力：项目页的「流量审计」、对话中的「凭据中心」「报告中心」。流量审计和凭据访问默认关闭；报告需要先选择类型和模板。接入外部工具见 [MCP 使用教程](docs/mcp.md)。
 
 [安装部署与启动参数](docs/deployment.md) · [源码运行](docs/deployment.md#section-3) · [使用指南](docs/usage.md) · [设备接入](docs/mobile.md)
 
@@ -66,7 +66,7 @@ Windows 解压 `sentinel-web-windows-x64.zip` 后，在 PowerShell 运行 `.\sen
 
 ## 核心能力
 
-以下截图来自源码运行的完整控制台，使用独立本地项目、真实后端与 Docker 容器。报告模板相关截图更新至 **v2.3.4**，其余截图保留各自记录的版本；没有记录或未接入设备的页面按实际状态展示。[截图来源与更新方式](images/screenshots/README.md)。
+以下截图来自源码运行的完整控制台（独立临时数据目录、真实后端与 Docker 容器），由无头浏览器截取，页面内容为预置的模拟演示数据。截图更新至 **v2.4.0**；`setup.png`、`consent.png`、`project-create.png`、`plugins.png`、`plugin-development.png` 等文档引用图片保留原版本记录。详见[截图来源与更新方式](images/screenshots/README.md)。
 
 ### 1. 项目概览
 
@@ -115,15 +115,15 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 <details>
 <summary>查看界面截图</summary>
 
-![实际代理流量记录](images/screenshots/mitm.png)
+![代理流量记录](images/screenshots/mitm.png)
 
 </details>
 
 ### 6. WebFuzz 发包工作台
 
-多标签编辑原始 HTTP 请求，选择项目代理、直连或 MITM 路由，查看响应报文、正文和响应头，检索响应内容并回看历史。下图为真实请求本地文档服务得到的 200 响应。
+多标签编辑原始 HTTP 请求，选择项目代理、直连或 MITM 路由，查看响应报文、正文和响应头，检索响应内容并回看历史。下图展示模拟项目中对订单接口的请求与 200 响应。
 
-![原始请求与真实响应](images/screenshots/webfuzz.png)
+![原始请求与响应](images/screenshots/webfuzz.png)
 
 ### 7. 业务建模
 
@@ -158,15 +158,15 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 <details>
 <summary>查看界面截图</summary>
 
-![开源情报的首次使用引导](images/screenshots/code-intel.png)
+![开源情报监控与动态](images/screenshots/code-intel.png)
 
-![真实的新增仓库监控表单](images/screenshots/code-intel-create.png)
+![新增仓库监控表单](images/screenshots/code-intel-create.png)
 
 </details>
 
 ### 10. 安卓与 iOS 设备
 
-通过 DroidBridge 与 SentinelBridge 接入测试设备，管理反连凭据与连接状态，按会话启用 shell、文件、抓包、动态调试和应用分析工具。安卓需 root，iOS 需越狱；截图时没有接入设备。
+通过 DroidBridge 与 SentinelBridge 接入测试设备，管理反连凭据与连接状态，按会话启用 shell、文件、抓包、动态调试和应用分析工具。安卓需 root，iOS 需越狱；截图中的在线设备与连接状态为模拟演示数据。
 
 <details>
 <summary>查看界面截图</summary>
@@ -203,7 +203,7 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 对话可启用监督模型与介入策略。监督页汇总会话阶段、进展、停滞、循环、建议与 Token 使用，便于定位任务为何继续或停止；具体策略在设置中配置。
 
-配合「资产与工具 → 打法库」，监督者按需带入利用方法：把一类漏洞的打法写成卡（触发条件、摘要、完整正文），工具返回的内容命中触发条件时，监督者判断与当前测试相关才提醒主 Agent 去读，每张卡每个对话最多提醒一次。内置 Fastjson、Log4j2、Shiro 三张卡，可增改和停用。
+配合「资产与工具 → 打法库」，监督者按需带入利用方法：把一类漏洞的打法写成卡（触发条件、摘要、完整正文），工具返回的内容命中触发条件时，监督者判断与当前测试相关才提醒主 Agent 去读，每张卡每个对话最多提醒一次。内置 Fastjson、Log4j2、Shiro、IIS ASP.NET 代码生成 RCE（CVE-2026-142748）四张卡，可增改和停用。
 
 <details>
 <summary>查看界面截图</summary>
@@ -214,7 +214,7 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 ### 14. 模型与运行环境
 
-模型库集中管理端点，将主模型、守门、漏洞评审、监督、协调者、监测、工作链路和容器守护等角色分配给不同模型，也可让辅助角色跟随主模型；工程模式的协调者、执行者、验证者在「设置 → 模型 → 工程角色分配」单独设置。环境页检查 Docker、镜像、挂载与目录权限，并管理镜像源、网络与默认代理。
+模型库集中管理端点，将主模型、守门、漏洞评审、监督、协调者、监测和容器守护等角色分配给不同模型，也可让辅助角色跟随主模型；工程模式的协调者、执行者、验证者在「设置 → 模型 → 工程角色分配」单独设置。环境页检查 Docker、镜像、挂载与目录权限，并管理镜像源、网络与默认代理。
 
 添加或编辑模型时，可使用当前 Base URL 和 API Key「获取远端模型列表」，搜索并选择模型 ID，无需先保存；支持 OpenAI 兼容、Anthropic 和 Gemini 接口。已有模型可复用已保存的密钥；服务商未提供列表接口时仍可手动填写，模型能力与价格需单独核对。
 
@@ -225,9 +225,9 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 ![模型库](images/screenshots/models.png)
 
-![模型角色分配（历史截图）](images/screenshots/model-roles.png)
+![模型角色分配](images/screenshots/model-roles.png)
 
-![真实 Docker 环境检查与网络设置](images/screenshots/environment.png)
+![Docker 环境检查与网络设置](images/screenshots/environment.png)
 
 </details>
 
@@ -268,7 +268,7 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 ![MCP 服务器管理](images/screenshots/mcp.png)
 
-![真实的官方插件目录](images/screenshots/official-plugins.png)
+![官方插件目录](images/screenshots/official-plugins.png)
 
 </details>
 
@@ -340,19 +340,13 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 在「工程 → 安全检查」选择规则、输入目标、按需关联凭据并设置执行计划，提交为普通工程，复用工程的进度和报告归档。规则支持本地维护及 GitHub 来源同步，提交时冻结规则版本和执行要求；凭据不是必选项。见 [安全检查教程](docs/security-checks.md)。
 
-### 24. 工作链路
-
-在「执行与审计 → 工作链路」为对话开启记录，将可见消息、工具返回和任务记录整理为目标树与链路图，追溯步骤、结果和转向依据。支持历史补分析、暂停、重试及原始证据定位，也会纳入所属子 Agent 分支。
-
-工作链路独立于执行监督，不向执行 Agent 注入指令；分析使用独立模型角色并产生额外 Token 消耗，图中的推断需结合证据核对。见 [工作链路说明](docs/work-process.md)。
-
-### 25. 威胁反制
+### 24. 威胁反制
 
 在「情报 → 威胁反制」接入 WAF、防火墙或态势感知的数据源，通过独立 Token 上报威胁来源 IP 和告警元数据。按项目去重汇总，可在开启自动分析并达到阈值后创建溯源工程，使用所选指挥思路生成报告。设备接入格式、批次策略与清理规则见 [威胁反制接入指南](docs/threat-intelligence.md)。
 
 <a id="container-security"></a>
 
-### 26. 容器安全
+### 25. 容器安全
 
 在「执行与审计 → 容器安全」按项目手动开启，默认关闭。开启后控制台为项目起一个旁路采集容器 `sentinel-watch-<项目ID>`：共享宿主机 PID 命名空间、没有网络，只保留 `SYS_PTRACE`、`DAC_READ_SEARCH` 和 `CAP_KILL`，只读 `/proc` 和关键文件，不拦截任何进程。它周期采样工作容器的进程（默认 15 秒），并检查持久化文件、核心程序和工作区的指令文件（默认 10 分钟）。控制台把自己执行的每条命令记进项目命令日志，随 `docker exec` 带一个环境标记；对账时命令能解释的进程算预期内，解释不了的交给模型或按行为定为可疑，标记不是控制台签发的进程一律算来源不明。开启监控时已经在运行的进程算基线，只列不判。蜜罐诱导 Agent 加载一个文件、分离出的进程在命令结束后连回对方服务器，会作为高危告警带上目标地址推送；命令结束后仍在联网的进程也推送，其中只连了 DNS 的记为中危。控制台自己的文件工具改动的文件不告警。告警按项目保留最近 500 条，推送走通知组的「容器安全告警」类别。
 
@@ -393,7 +387,6 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 | MCP 接入、HTTP / SSE / stdio 示例与排错 | [MCP 使用教程](docs/mcp.md) |
 | 凭据导入、验证、授权与加密备份 | [凭据中心](docs/credentials.md) |
 | 检查规则、目标与定时工程 | [安全检查](docs/security-checks.md) |
-| 目标树、链路图、历史补分析与证据定位 | [工作链路](docs/work-process.md) |
 | WAF / 防火墙告警上报与溯源工程 | [威胁反制](docs/threat-intelligence.md) |
 | 工作容器进程监控、AI 判定、自动处置与巡检日志 | [容器安全](#container-security) |
 | 安装本地 / 远端插件 | [插件中心](docs/plugin-center.md) |

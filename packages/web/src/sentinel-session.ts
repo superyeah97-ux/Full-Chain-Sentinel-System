@@ -77,6 +77,7 @@ import { buildAssetReport } from "./asset-markdown.ts";
 import { probeAssetPlatform, searchAssets } from "./asset-platforms.ts";
 import { AssetStore, assetsDbPath } from "./asset-store.ts";
 import { type AssetQueryReport, type AssetToolContext, createAssetTools, writeAssetEvidence } from "./asset-tool.ts";
+import { buildAssetWorkbook } from "./asset-xlsx.ts";
 import { createCaptureTools, DROID_CAPTURE_TOOL_NAMES, HTTP_EVIDENCE_TOOL_NAMES } from "./capture-tool.ts";
 import { CaptureStore, capturesDbPath } from "./captures.ts";
 import {
@@ -109,6 +110,7 @@ import {
 	toContainerWorkPath,
 	writeFile,
 } from "./files.ts";
+import { readFridaConfig, writeFridaConfig } from "./frida-config.ts";
 import { createFridaTools, FRIDA_TOOL_NAMES } from "./frida-tool.ts";
 import {
 	buildJudgeInput,
@@ -283,6 +285,7 @@ import type {
 	SentinelAssetConfigView,
 	SentinelAssetDeletePreview,
 	SentinelAssetDetail,
+	SentinelAssetExportFormat,
 	SentinelAssetFilters,
 	SentinelAssetPlatform,
 	SentinelAssetPlatformInput,
@@ -1582,7 +1585,11 @@ export class SentinelRuntime {
 			// Report screenshots and replay history follow the conversation's report
 			// switch; engineering workers do not receive these tools.
 			...(!local && !task ? createReplayTools(this.createReplayToolContext(managed)) : []),
-			...(local || task
+			// Capture tooling covers the Android device tcpdump workflow and the
+			// shared HTTP evidence store. A worker mounts it only when its engine was
+			// created with Android or iOS capability; plain conversations always
+			// mount it so the evidence store stays available.
+			...(local || (task && !managed.droidOn && !managed.iosOn)
 				? []
 				: createCaptureTools({
 						gateway: () => this.droidGateway,
@@ -3620,6 +3627,19 @@ export class SentinelRuntime {
 		this.hooks.onDroidChange();
 	}
 
+	/** The console-wide Frida port shared by the Android and iOS Frida tools. */
+	getFridaPort(): number {
+		return readFridaConfig(this.agentDir).port;
+	}
+
+	/** Persist the global Frida port and push the new value to both device pages. */
+	setFridaPort(port: number): void {
+		if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(t("端口必须在 1-65535 之间"));
+		writeFridaConfig(this.agentDir, { port });
+		this.hooks.onDroidChange();
+		this.hooks.onIosChange();
+	}
+
 	private createDroidToolContext(managed: ManagedSession): DroidToolContext {
 		return {
 			gateway: () => this.droidGateway,
@@ -3628,6 +3648,7 @@ export class SentinelRuntime {
 			containerRoot: () => managed.containerRoot,
 			workDir: () => managed.projectWorkDir,
 			guard: (deviceName, command) => this.guardDroidCommand(managed, deviceName, command),
+			fridaPort: () => this.getFridaPort(),
 		};
 	}
 
@@ -3921,6 +3942,7 @@ export class SentinelRuntime {
 			project: () =>
 				managed.projectId ? { id: managed.projectId, name: managed.projectName ?? t("未命名项目") } : null,
 			store: () => this.captures,
+			fridaPort: () => this.getFridaPort(),
 		};
 	}
 
@@ -6170,8 +6192,14 @@ export class SentinelRuntime {
 		return deleted;
 	}
 
-	/** Markdown inventory of every asset matching the filter; never a partial page. */
-	exportAssets(filters: SentinelAssetFilters = {}): { filename: string; markdown: string } {
+	/**
+	 * Inventory of every asset matching the filter; never a partial page.
+	 * Markdown is text, xlsx is a Base64 Excel workbook.
+	 */
+	exportAssets(
+		filters: SentinelAssetFilters = {},
+		format: SentinelAssetExportFormat = "markdown",
+	): { filename: string; format: SentinelAssetExportFormat; content: string } {
 		const projectId = this.activeProjectId;
 		const projectName = this.activeProjectName ?? t("未命名项目");
 		const assets: SentinelAsset[] = [];
@@ -6189,11 +6217,14 @@ export class SentinelRuntime {
 				if (!view.hasMore || view.items.length === 0) break;
 			}
 		}
-		return buildAssetReport({
-			projectName,
-			assets,
-			vulnsByAsset: projectId ? this.vulnerabilities.linkedByAsset(projectId) : new Map(),
-		});
+		const vulnsByAsset = projectId ? this.vulnerabilities.linkedByAsset(projectId) : new Map();
+		const resolvedFormat = format === "xlsx" ? "xlsx" : "markdown";
+		if (resolvedFormat === "xlsx") {
+			const workbook = buildAssetWorkbook({ projectName, assets, vulnsByAsset });
+			return { filename: workbook.filename, format: resolvedFormat, content: workbook.buffer.toString("base64") };
+		}
+		const report = buildAssetReport({ projectName, assets, vulnsByAsset });
+		return { filename: report.filename, format: resolvedFormat, content: report.markdown };
 	}
 
 	/** How many inventory rows a project holds, for the delete dialog. */

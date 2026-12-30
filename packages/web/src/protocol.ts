@@ -290,7 +290,6 @@ export type SentinelModelRoleName =
 	| "executor"
 	| "verifier"
 	| "monitor"
-	| "workprocess"
 	| "guard";
 
 /**
@@ -392,7 +391,6 @@ export interface SentinelModelLibraryView {
 		executor: string;
 		verifier: string;
 		monitor: string;
-		workprocess: string;
 		guard: string;
 	};
 	reviewerAuto: boolean;
@@ -405,7 +403,6 @@ export interface SentinelModelLibraryView {
 		executor: SentinelResolvedModelView | null;
 		verifier: SentinelResolvedModelView | null;
 		monitor: SentinelResolvedModelView | null;
-		workprocess: SentinelResolvedModelView | null;
 		guard: SentinelResolvedModelView | null;
 	};
 }
@@ -1154,6 +1151,9 @@ export interface SentinelAssetFilters {
 	search?: string;
 }
 
+/** Export format: Markdown text, or an Excel workbook as Base64. */
+export type SentinelAssetExportFormat = "markdown" | "xlsx";
+
 /** Operator edits; the agent writes through asset_report / asset_note instead. */
 export interface SentinelAssetUpdate {
 	status?: SentinelAssetState;
@@ -1823,8 +1823,11 @@ export interface SentinelBusinessLogicModel {
 // Engineering mode (工程模式)
 // ---------------------------------------------------------------------------
 
-/** Lifecycle of one engineering run. */
-export type SentinelEngineStatus = "scheduled" | "running" | "paused" | "completed" | "stopped";
+/** Lifecycle of one engineering run. "queued" waits for a slot in its task group. */
+export type SentinelEngineStatus = "queued" | "scheduled" | "running" | "paused" | "completed" | "stopped";
+
+/** Scheduling state of a task group created from split tasks. */
+export type SentinelEngineGroupStatus = "active" | "paused" | "completed" | "stopped";
 
 /** Execution architecture of a stored engineering run. Legacy runs are read-only history. */
 export type SentinelEngineArchitecture = "swarm" | "legacy";
@@ -1854,10 +1857,40 @@ export type SentinelSwarmMemberStateReason =
 	| "removed"
 	| "stopped";
 
+/** Lifecycle of one hive partition inside a multi-hive Swarm run. */
+export type SentinelSwarmHiveStatus = "open" | "closed";
+
+/**
+ * One partition of a multi-hive Swarm run (多蜂巢分区). Each hive owns its
+ * members, blackboard posts, objects, assignments, artifacts, reviews and
+ * coordinator Goal. The coordinator sees every hive; a member only reads and
+ * is woken inside its own hive. Project-level assets, vulnerabilities,
+ * credentials and authorization stay shared.
+ */
+export interface SentinelSwarmHive {
+	id: string;
+	engineId: string;
+	/** Monotonic 1-based creation order inside the engine. */
+	seq: number;
+	name: string;
+	/** Normalized name used to resolve hive references case-insensitively. */
+	handle: string;
+	description: string | null;
+	status: SentinelSwarmHiveStatus;
+	/** Coordinator-only Goal of this hive; null before it is set. */
+	goal: SentinelTeamGoal | null;
+	closedAt: number | null;
+	closeNote: string | null;
+	createdAt: number;
+	updatedAt: number;
+}
+
 /** One named persistent member of a Swarm engineering run. */
 export interface SentinelSwarmMember {
 	id: string;
 	engineId: string;
+	/** Hive partition this member belongs to; null when multi-hive is off and for the coordinator. */
+	hiveId?: string | null;
 	role: SentinelSwarmMemberRole;
 	/** Display name shown on the board and in @mentions. */
 	name: string;
@@ -1916,6 +1949,8 @@ export interface SentinelSwarmEvidenceRef {
 export interface SentinelSwarmPost {
 	id: string;
 	engineId: string;
+	/** Hive partition this post belongs to; null for engine-level notices and non-hive runs. */
+	hiveId?: string | null;
 	/** Monotonic 1-based sequence number inside the engine. */
 	seq: number;
 	authorMemberId: string | null;
@@ -1959,6 +1994,8 @@ export type SentinelSwarmObjectSource = "target" | "assignment" | "tool" | "manu
 export interface SentinelSwarmObject {
 	id: string;
 	engineId: string;
+	/** Hive partition this object belongs to; null for engine-level targets and non-hive runs. */
+	hiveId?: string | null;
 	/** Open vocabulary, e.g. general, host, service, repository, document, account. */
 	kind: string;
 	label: string;
@@ -1987,6 +2024,8 @@ export type SentinelSwarmAssignmentStatus =
 export interface SentinelSwarmAssignment {
 	id: string;
 	engineId: string;
+	/** Hive partition this assignment belongs to; null for non-hive runs. */
+	hiveId?: string | null;
 	seq: number;
 	title: string;
 	objective: string;
@@ -2004,6 +2043,11 @@ export interface SentinelSwarmAssignment {
 	criteria: string[];
 	/** Whether an independent verifier review is required before finishing the engine. */
 	requiresReview: boolean;
+	/**
+	 * Whether the coordinator enabled multi-intent dispatch (explore_intents) for this
+	 * assignment. Defaults to false; only the coordinator can turn it on or off.
+	 */
+	parallelIntents: boolean;
 	/** Artifact version this assignment was derived from; immutable after creation. */
 	sourceArtifactId: string | null;
 	/** Review this assignment was derived from; immutable after creation. */
@@ -2030,6 +2074,8 @@ export type SentinelSwarmArtifactKind = "general" | "finding" | "profile" | "rec
 export interface SentinelSwarmArtifact {
 	id: string;
 	engineId: string;
+	/** Hive partition inherited from its assignment; null for non-hive runs. */
+	hiveId?: string | null;
 	assignmentId: string;
 	/** 1-based version within the assignment; new versions supersede older ones. */
 	version: number;
@@ -2051,6 +2097,8 @@ export type SentinelSwarmReviewVerdict = "approved" | "rework_required" | "insuf
 export interface SentinelSwarmReview {
 	id: string;
 	engineId: string;
+	/** Hive partition inherited from its assignment; null for non-hive runs. */
+	hiveId?: string | null;
 	assignmentId: string;
 	artifactId: string;
 	artifactVersion: number;
@@ -2066,6 +2114,8 @@ export interface SentinelSwarmReview {
 /** Runtime-enforced exclusive lock over a shared account, device, target state, or output path. */
 export interface SentinelSwarmResourceLock {
 	engineId: string;
+	/** Hive of the member or assignment holding the lock; null for non-hive runs. */
+	hiveId?: string | null;
 	resourceKey: string;
 	ownerMemberId: string;
 	ownerName: string;
@@ -2283,6 +2333,31 @@ export interface SentinelEngineCapabilities {
 	credentials: boolean;
 	/** Private per-executor local blackboard (local_board tool + digest + mirror). Defaults true. */
 	localBoard: boolean;
+	/** Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false. */
+	hives: boolean;
+}
+
+/**
+ * One task group created from split tasks: at most `concurrency` member runs
+ * may occupy a slot (running or paused) at the same time; the rest wait in
+ * order and start as slots free up.
+ */
+export interface SentinelEngineGroup {
+	id: string;
+	projectId: string;
+	projectName: string;
+	name: string;
+	/** Run kind shared by every member of the group. */
+	kind: SentinelEngineKind;
+	/** Max member runs occupying a slot (running or paused) at once. */
+	concurrency: number;
+	status: SentinelEngineGroupStatus;
+	/** Why scheduling is paused; null when not paused. */
+	pauseNote: string | null;
+	createdAt: number;
+	/** When scheduling first started; null while a manually saved group waits to start. */
+	startedAt: number | null;
+	endedAt: number | null;
 }
 
 /** An engineering run: Swarm team (new) or read-only legacy commander run. */
@@ -2312,6 +2387,10 @@ export interface SentinelEngine {
 	projectId: string;
 	projectName: string;
 	name: string;
+	/** Task group this run belongs to; null when created on its own. */
+	groupId?: string | null;
+	/** 1-based order inside its task group; null outside a group. */
+	groupSeq?: number | null;
 	status: SentinelEngineStatus;
 	pauseNote: string | null;
 	/** Engagement target list; empty for a "team" run. */
@@ -2328,7 +2407,7 @@ export interface SentinelEngine {
 	 * Whether a member may run without a preset, as the default agent.
 	 */
 	presetOptional: boolean;
-	/** Whether this run may use independent verifier members and reviews. Defaults true when omitted. */
+	/** Whether this run may use independent verifier members and reviews. Older records without it read as enabled. */
 	verifiersEnabled?: boolean;
 	limits: SentinelEngineLimits;
 	/** How this engine's member commands are gated; see SentinelEngineGateMode. */
@@ -2349,6 +2428,8 @@ export interface SentinelEngine {
 	reportVersions: { version: number; createdAt: number }[];
 	/** Explicit reproduction conclusion, when this run reproduces a security fix. */
 	reproduction?: CodeReproductionResult | null;
+	/** Hive partitions when multi-hive is enabled; empty otherwise and for legacy runs. */
+	hives?: SentinelSwarmHive[];
 	/** Swarm members; empty for legacy runs. */
 	members: SentinelSwarmMember[];
 	/** Swarm board objects; empty for legacy runs. */
@@ -2986,7 +3067,7 @@ export type SentinelClientMessage =
 	/** How much deleting these assets would take with them, for the dialog. */
 	| { type: "preview_asset_delete"; ids: string[] }
 	| { type: "delete_assets"; ids: string[] }
-	| { type: "export_assets"; filters?: SentinelAssetFilters }
+	| { type: "export_assets"; filters?: SentinelAssetFilters; format?: SentinelAssetExportFormat }
 	| { type: "list_pocs"; filters?: SentinelPocFilters; page?: number; pageSize?: number }
 	| { type: "get_poc"; id: string }
 	| { type: "delete_poc"; id: string }
@@ -3115,6 +3196,39 @@ export type SentinelClientMessage =
 	  }
 	| { type: "list_engines" }
 	| { type: "engine_create"; input: SentinelEngineCreateInput }
+	/**
+	 * Create one task group from split tasks. All inputs are validated first and
+	 * the group and its queued member runs are written in one transaction.
+	 */
+	| {
+			type: "engine_group_create";
+			/** Task group name, trimmed; required. */
+			name: string;
+			/** Max member runs occupying a slot (running or paused), 1..inputs.length. */
+			concurrency: number;
+			/** One create input per task, in queue order; at least 2. Must not set schedule or manualStart. */
+			inputs: SentinelEngineCreateInput[];
+			/** "manual" saves the group pending; omitted or "now" starts dispatching immediately. */
+			start?: "now" | "manual";
+	  }
+	/** Change a task group's concurrency cap; raising fills slots now, lowering waits for natural ends. */
+	| { type: "engine_group_set_concurrency"; id: string; concurrency: number }
+	/** Pause group scheduling only: running tasks keep running, no queued task starts. */
+	| { type: "engine_group_pause"; id: string }
+	/** Start a saved task group or resume its paused scheduling, filling free slots in order. */
+	| { type: "engine_group_resume"; id: string }
+	/** Stop a task group: stop running/paused members and cancel queued members; cannot be resumed. */
+	| { type: "engine_group_stop"; id: string }
+	/** Delete an ended or stopped task group together with all its member runs. */
+	| { type: "engine_group_delete"; id: string }
+	/** Start the selected queued members within the group's free concurrency slots, in group order. */
+	| { type: "engine_group_start_members"; id: string; ids: string[] }
+	/** Resume the selected paused members of a task group; the group's scheduling state is unchanged. */
+	| { type: "engine_group_resume_members"; id: string; ids: string[] }
+	/** Pause the selected running members of a task group; paused members keep occupying slots. */
+	| { type: "engine_group_pause_members"; id: string; ids: string[] }
+	/** Terminate the selected queued, running or paused members of a task group; freed slots refill and stopped members cannot resume. */
+	| { type: "engine_group_abort_members"; id: string; ids: string[] }
 	/** Change an engine's command gate; refused while a member is working. */
 	| { type: "engine_set_gate_mode"; id: string; gateMode: SentinelEngineGateMode }
 	/**
@@ -3151,7 +3265,7 @@ export type SentinelClientMessage =
 	| { type: "engine_delete"; id: string }
 	| { type: "engine_add_targets"; id: string; targets: string }
 	/** Operator steering requirement sent to the Swarm coordinator. */
-	| { type: "engine_steer_coordinator"; id: string; text: string }
+	| { type: "engine_steer_coordinator"; id: string; text: string; replaceBrief?: boolean }
 	/** Fetch the Swarm blackboard posts, deliveries, and resource locks for one engine. */
 	| { type: "engine_board"; id: string }
 	/** Fetch one Swarm member's raw execution events (tool calls and status transitions). */
@@ -3294,6 +3408,8 @@ export type SentinelClientMessage =
 	| { type: "droid_set_listen"; host: string; port: number }
 	/** The iOS device page: same listener controls, same token list. */
 	| { type: "ios_set_listen"; host: string; port: number }
+	/** Set the console-wide Frida port shared by Android and iOS (default 27042). */
+	| { type: "set_frida_port"; port: number }
 	| { type: "ios_state" }
 	| { type: "ios_token_create"; label: string }
 	| { type: "ios_token_delete"; id: string }
@@ -3503,7 +3619,7 @@ export type SentinelServerMessage =
 	| { type: "asset_result"; action: string; id?: string; ok: boolean; error?: string }
 	| { type: "asset_delete_preview"; count: number; records: number; vulns: number }
 	| { type: "assets_deleted"; count: number }
-	| { type: "assets_export"; filename: string; markdown: string }
+	| { type: "assets_export"; filename: string; format: SentinelAssetExportFormat; content: string }
 	| {
 			type: "pocs";
 			items: SentinelPocSummary[];
@@ -3577,8 +3693,10 @@ export type SentinelServerMessage =
 	/** Capability token for the iframe URL, issued after an authenticated open. */
 	| { type: "plugin_ui_opened"; token: string }
 	| { type: "plugin_ui_result"; requestId: string; ok: boolean; result?: unknown; error?: string }
-	| { type: "engines"; engines: SentinelEngine[] }
+	| { type: "engines"; engines: SentinelEngine[]; groups: SentinelEngineGroup[] }
 	| { type: "engine_update"; engine: SentinelEngine }
+	/** One task group changed: scheduling state, concurrency cap, pause note or completion. */
+	| { type: "engine_group_update"; group: SentinelEngineGroup }
 	| { type: "engine_post"; engineId: string; post: SentinelSwarmPost }
 	| { type: "engine_board"; board: SentinelSwarmBoardSnapshot }
 	| { type: "engine_member_event"; memberId: string; event: SentinelEngineEvent }
@@ -3651,6 +3769,8 @@ export type SentinelServerMessage =
 			listenConfig: { host: string; port: number } | null;
 			/** Non-internal IPv4 addresses of the server, for the listen picker. */
 			lanIps: string[];
+			/** Console-wide frida-server port, shared by Android and iOS tools; default 27042. */
+			fridaPort: number;
 	  }
 	| {
 			type: "ios_state";
@@ -3663,6 +3783,8 @@ export type SentinelServerMessage =
 			lanIps: string[];
 			/** SHA-256 of the console's leaf certificate, for wss pinning. */
 			certPin: string | null;
+			/** Console-wide frida-server port, shared by Android and iOS tools; default 27042. */
+			fridaPort: number;
 	  }
 	| { type: "supervisor_state"; supervisor: SentinelSupervisorView | null }
 	| {
@@ -4300,17 +4422,23 @@ export interface SentinelEngineCreateInput {
 	presetIds?: string[];
 	/** Whether a member may run without a preset; omitted means it may. */
 	presetOptional?: boolean;
-	/** Whether this run may use independent verifiers and reviews; omitted means enabled. */
+	/** Whether this run may use independent verifiers and reviews; omitted defaults off for a new run (both team and engagement). */
 	verifiersEnabled?: boolean;
 	limits: SentinelEngineLimits;
 	/** Defaults to `auto` when omitted. */
 	gateMode?: SentinelEngineGateMode;
 	/**
-	 * What the run's member sessions may mount. `droid`, `ios` and `credentials`
-	 * default off when omitted; `localBoard` defaults on (or to
+	 * What the run's member sessions may mount. `droid`, `ios`, `credentials`
+	 * and `hives` default off when omitted; `localBoard` defaults on (or to
 	 * `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted.
 	 */
 	capabilities?: Partial<SentinelEngineCapabilities>;
 	/** When set, the engine is saved as scheduled instead of starting immediately. */
 	schedule?: SentinelEngineScheduleInput;
+	/**
+	 * When true, the engine is saved without checking the environment or starting
+	 * the coordinator; the operator starts it later with `engine_resume`. Cannot be
+	 * combined with `schedule`.
+	 */
+	manualStart?: boolean;
 }

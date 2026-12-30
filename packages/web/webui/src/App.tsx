@@ -111,6 +111,7 @@ import type {
 	SentinelCommandRules,
 	SentinelDoctrineView,
 	SentinelEngine,
+	SentinelEngineGroup,
 	SentinelSwarmBoardSnapshot,
 	SentinelSwarmLocalBoard,
 	SentinelEnvReport,
@@ -607,6 +608,7 @@ export function App() {
 		listenConfig: { host: string; port: number } | null;
 		lanIps: string[];
 		certPin: string | null;
+		fridaPort: number;
 	}>({
 		enabled: false,
 		devices: [],
@@ -615,6 +617,7 @@ export function App() {
 		listenConfig: null,
 		lanIps: [],
 		certPin: null,
+		fridaPort: 27042,
 	});
 	/** iOS devices: tokens and the reverse gateway's device list. */
 	const [iosState, setIosState] = useState<{
@@ -625,6 +628,7 @@ export function App() {
 		listenConfig: { host: string; port: number } | null;
 		lanIps: string[];
 		certPin: string | null;
+		fridaPort: number;
 	}>({
 		enabled: false,
 		devices: [],
@@ -633,6 +637,7 @@ export function App() {
 		listenConfig: null,
 		lanIps: [],
 		certPin: null,
+		fridaPort: 27042,
 	});
 	/** Business modeling: the records of the active project, and the open drill-down. */
 	const [apiModels, setApiModels] = useState<SentinelApiModelSummary[]>([]);
@@ -642,6 +647,7 @@ export function App() {
 	const [vulnPreview, setVulnPreview] = useState<SentinelFilePreview | null>(null);
 	/** Engineering mode: engines, doctrines, and mirrored event logs. */
 	const [engines, setEngines] = useState<SentinelEngine[]>([]);
+	const [engineGroups, setEngineGroups] = useState<SentinelEngineGroup[]>([]);
 	const [engineEntryId, setEngineEntryId] = useState<string | null>(null);
 	const [doctrines, setDoctrines] = useState<SentinelDoctrineView[]>([]);
 	const doctrineSaveResolverRef = useRef<((error: string | null) => void) | null>(null);
@@ -1294,6 +1300,7 @@ export function App() {
 					break;
 				case "engines":
 					setEngines(message.engines);
+					setEngineGroups(message.groups ?? []);
 					break;
 				case "engine_update":
 					setEngines((prev) => {
@@ -1301,6 +1308,15 @@ export function App() {
 						if (index === -1) return [message.engine, ...prev];
 						const next = [...prev];
 						next[index] = message.engine;
+						return next;
+					});
+					break;
+				case "engine_group_update":
+					setEngineGroups((prev) => {
+						const index = prev.findIndex((group) => group.id === message.group.id);
+						if (index === -1) return [message.group, ...prev];
+						const next = [...prev];
+						next[index] = message.group;
 						return next;
 					});
 					break;
@@ -1751,7 +1767,15 @@ export function App() {
 					break;
 				}
 				case "assets_export": {
-					const url = URL.createObjectURL(new Blob([message.markdown], { type: "text/markdown;charset=utf-8" }));
+					if (message.format === "xlsx") {
+						saveDownload(
+							message.filename,
+							message.content,
+							"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+						);
+						break;
+					}
+					const url = URL.createObjectURL(new Blob([message.content], { type: "text/markdown;charset=utf-8" }));
 					const anchor = document.createElement("a");
 					anchor.href = url;
 					anchor.download = message.filename;
@@ -1860,6 +1884,7 @@ export function App() {
 						listenConfig: message.listenConfig,
 						lanIps: message.lanIps,
 						certPin: message.certPin,
+						fridaPort: message.fridaPort,
 					});
 					break;
 				case "ios_state":
@@ -1871,6 +1896,7 @@ export function App() {
 						listenConfig: message.listenConfig,
 						lanIps: message.lanIps,
 						certPin: message.certPin,
+						fridaPort: message.fridaPort,
 					});
 					break;
 				case "api_model":
@@ -3418,7 +3444,6 @@ export function App() {
 				pendingApprovals={pendingApprovals.length}
 				confirmedVulns={vulnStats.byStatus.confirmed}
 				pluginPages={pluginPages}
-				projects={projects}
 				activeProject={snapshot?.project ?? null}
 				sessionPanel={needsProject ? undefined : {
 					sessions,
@@ -3794,7 +3819,6 @@ export function App() {
 											?.input.includes("image") ?? false
 									}
 									projectId={snapshot?.project?.id ?? null}
-									sessionId={snapshot?.activeSessionId ?? null}
 									blockedReason={
 										envReport && !envReport.ok
 											? envReportLocal
@@ -4013,6 +4037,7 @@ export function App() {
 							onConfirmDelete={confirmAssetDelete}
 							onCancelDelete={cancelAssetDelete}
 							onExport={(filters) => send({ type: "export_assets", filters })}
+							onExportXlsx={(filters) => send({ type: "export_assets", filters, format: "xlsx" })}
 							onOpenVuln={openVulnFromAsset}
 						/>
 					) : page === "egress" ? (
@@ -4177,6 +4202,7 @@ export function App() {
 							listen={droidState.listen}
 							listenConfig={droidState.listenConfig}
 							lanIps={droidState.lanIps}
+							fridaPort={droidState.fridaPort}
 							consoleUrl={location.origin}
 							send={send}
 						/>
@@ -4189,6 +4215,7 @@ export function App() {
 							listenConfig={iosState.listenConfig}
 							lanIps={iosState.lanIps}
 							certPin={iosState.certPin}
+							fridaPort={iosState.fridaPort}
 							consoleUrl={location.origin}
 							send={send}
 						/>
@@ -4200,6 +4227,11 @@ export function App() {
 								snapshot?.project
 									? engines.filter((engine) => engine.projectId === snapshot.project?.id)
 									: engines
+							}
+							groups={
+								snapshot?.project
+									? engineGroups.filter((group) => group.projectId === snapshot.project?.id)
+									: engineGroups
 							}
 							doctrines={doctrines}
 							project={snapshot?.project ?? null}

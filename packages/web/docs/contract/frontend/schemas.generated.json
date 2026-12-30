@@ -4164,60 +4164,6 @@
 				"activeId"
 			]
 		},
-		"Http.WorkProcessDetail": {
-			"type": "object",
-			"properties": {
-				"process": {
-					"$ref": "#/$defs/WorkProcess"
-				}
-			},
-			"required": [
-				"process"
-			]
-		},
-		"Http.WorkProcessEvidence": {
-			"type": "object",
-			"properties": {
-				"text": {
-					"type": "string"
-				},
-				"truncated": {
-					"type": "boolean"
-				}
-			},
-			"required": [
-				"text",
-				"truncated"
-			]
-		},
-		"Http.WorkProcessList": {
-			"type": "object",
-			"properties": {
-				"items": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkProcessItem"
-					}
-				}
-			},
-			"required": [
-				"items"
-			]
-		},
-		"Http.WorkProcessRevisions": {
-			"type": "object",
-			"properties": {
-				"revisions": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkRevision"
-					}
-				}
-			},
-			"required": [
-				"revisions"
-			]
-		},
 		"ImageContent": {
 			"type": "object",
 			"properties": {
@@ -6024,7 +5970,7 @@
 				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
+					"description": "What the run's member sessions may mount. `droid`, `ios`, `credentials` and `hives` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"gateMode": {
 					"description": "Defaults to `auto` when omitted.",
@@ -6044,6 +5990,10 @@
 				},
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
+				},
+				"manualStart": {
+					"type": "boolean",
+					"description": "When true, the engine is saved without checking the environment or starting the coordinator; the operator starts it later with `engine_resume`. Cannot be combined with `schedule`."
 				},
 				"name": {
 					"type": "string"
@@ -6069,7 +6019,7 @@
 				},
 				"verifiersEnabled": {
 					"type": "boolean",
-					"description": "Whether this run may use independent verifiers and reviews; omitted means enabled."
+					"description": "Whether this run may use independent verifiers and reviews; omitted defaults off for a new run (both team and engagement)."
 				}
 			},
 			"required": [
@@ -6702,6 +6652,10 @@
 				"droid": {
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
+				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
 				},
 				"ios": {
 					"type": "boolean",
@@ -8424,6 +8378,13 @@
 				"author",
 				"outcome",
 				"text"
+			]
+		},
+		"SentinelAssetExportFormat": {
+			"description": "Export format: Markdown text, or an Excel workbook as Base64.",
+			"enum": [
+				"markdown",
+				"xlsx"
 			]
 		},
 		"SentinelAssetFilters": {
@@ -10804,6 +10765,27 @@
 						}
 					]
 				},
+				"groupId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Task group this run belongs to; null when created on its own."
+				},
+				"groupSeq": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "1-based order inside its task group; null outside a group."
+				},
+				"hives": {
+					"type": "array",
+					"description": "Hive partitions when multi-hive is enabled; empty otherwise and for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmHive"
+					}
+				},
 				"id": {
 					"type": "string"
 				},
@@ -10960,7 +10942,7 @@
 				},
 				"verifiersEnabled": {
 					"type": "boolean",
-					"description": "Whether this run may use independent verifier members and reviews. Defaults true when omitted."
+					"description": "Whether this run may use independent verifier members and reviews. Older records without it read as enabled."
 				}
 			},
 			"required": [
@@ -11015,6 +10997,10 @@
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
 				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
+				},
 				"ios": {
 					"type": "boolean",
 					"description": "Worker sessions mount the iOS toolset; independent of Android."
@@ -11028,7 +11014,8 @@
 				"droid",
 				"ios",
 				"credentials",
-				"localBoard"
+				"localBoard",
+				"hives"
 			]
 		},
 		"SentinelEngineCreateInput": {
@@ -11041,7 +11028,7 @@
 				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
+					"description": "What the run's member sessions may mount. `droid`, `ios`, `credentials` and `hives` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"doctrines": {
 					"type": "array",
@@ -11068,6 +11055,10 @@
 				},
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
+				},
+				"manualStart": {
+					"type": "boolean",
+					"description": "When true, the engine is saved without checking the environment or starting the coordinator; the operator starts it later with `engine_resume`. Cannot be combined with `schedule`."
 				},
 				"name": {
 					"type": "string"
@@ -11097,7 +11088,7 @@
 				},
 				"verifiersEnabled": {
 					"type": "boolean",
-					"description": "Whether this run may use independent verifiers and reviews; omitted means enabled."
+					"description": "Whether this run may use independent verifiers and reviews; omitted defaults off for a new run (both team and engagement)."
 				}
 			},
 			"required": [
@@ -11112,6 +11103,80 @@
 				"rule-block",
 				"rule-ai",
 				"ai"
+			]
+		},
+		"SentinelEngineGroup": {
+			"type": "object",
+			"description": "One task group created from split tasks: at most `concurrency` member runs may occupy a slot (running or paused) at the same time; the rest wait in order and start as slots free up.",
+			"properties": {
+				"concurrency": {
+					"type": "number",
+					"description": "Max member runs occupying a slot (running or paused) at once."
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"endedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"$ref": "#/$defs/SentinelEngineKind",
+					"description": "Run kind shared by every member of the group."
+				},
+				"name": {
+					"type": "string"
+				},
+				"pauseNote": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Why scheduling is paused; null when not paused."
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"projectName": {
+					"type": "string"
+				},
+				"startedAt": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "When scheduling first started; null while a manually saved group waits to start."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelEngineGroupStatus"
+				}
+			},
+			"required": [
+				"id",
+				"projectId",
+				"projectName",
+				"name",
+				"kind",
+				"concurrency",
+				"status",
+				"pauseNote",
+				"createdAt",
+				"startedAt",
+				"endedAt"
+			]
+		},
+		"SentinelEngineGroupStatus": {
+			"description": "Scheduling state of a task group created from split tasks.",
+			"enum": [
+				"completed",
+				"active",
+				"paused",
+				"stopped"
 			]
 		},
 		"SentinelEngineKind": {
@@ -11290,9 +11355,10 @@
 			]
 		},
 		"SentinelEngineStatus": {
-			"description": "Lifecycle of one engineering run.",
+			"description": "Lifecycle of one engineering run. \"queued\" waits for a slot in its task group.",
 			"enum": [
 				"completed",
+				"queued",
 				"scheduled",
 				"running",
 				"paused",
@@ -13316,16 +13382,6 @@
 									"type": "null"
 								}
 							]
-						},
-						"workprocess": {
-							"anyOf": [
-								{
-									"$ref": "#/$defs/SentinelResolvedModelView"
-								},
-								{
-									"type": "null"
-								}
-							]
 						}
 					},
 					"required": [
@@ -13337,7 +13393,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				},
@@ -13376,9 +13431,6 @@
 						},
 						"verifier": {
 							"type": "string"
-						},
-						"workprocess": {
-							"type": "string"
 						}
 					},
 					"required": [
@@ -13390,7 +13442,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				}
@@ -13425,7 +13476,6 @@
 				"commander",
 				"executor",
 				"monitor",
-				"workprocess",
 				"guard"
 			]
 		},
@@ -17048,6 +17098,13 @@
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -17136,6 +17193,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this assignment belongs to; null for non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -17170,6 +17234,10 @@
 				},
 				"ownerName": {
 					"type": "string"
+				},
+				"parallelIntents": {
+					"type": "boolean",
+					"description": "Whether the coordinator enabled multi-intent dispatch (explore_intents) for this assignment. Defaults to false; only the coordinator can turn it on or off."
 				},
 				"requiresReview": {
 					"type": "boolean",
@@ -17240,6 +17308,7 @@
 				"scopeRules",
 				"criteria",
 				"requiresReview",
+				"parallelIntents",
 				"sourceArtifactId",
 				"sourceReviewId",
 				"status",
@@ -17408,6 +17477,88 @@
 				"ref"
 			]
 		},
+		"SentinelSwarmHive": {
+			"type": "object",
+			"description": "One partition of a multi-hive Swarm run (多蜂巢分区). Each hive owns its members, blackboard posts, objects, assignments, artifacts, reviews and coordinator Goal. The coordinator sees every hive; a member only reads and is woken inside its own hive. Project-level assets, vulnerabilities, credentials and authorization stay shared.",
+			"properties": {
+				"description": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"closedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"closeNote": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"goal": {
+					"description": "Coordinator-only Goal of this hive; null before it is set.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelTeamGoal"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"handle": {
+					"type": "string",
+					"description": "Normalized name used to resolve hive references case-insensitively."
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"seq": {
+					"type": "number",
+					"description": "Monotonic 1-based creation order inside the engine."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmHiveStatus"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"seq",
+				"name",
+				"handle",
+				"description",
+				"status",
+				"goal",
+				"closedAt",
+				"closeNote",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmHiveStatus": {
+			"description": "Lifecycle of one hive partition inside a multi-hive Swarm run.",
+			"enum": [
+				"open",
+				"closed"
+			]
+		},
 		"SentinelSwarmLocalBoard": {
 			"type": "object",
 			"description": "An executor's private local blackboard for one assignment. Isolated from the shared blackboard: never broadcast, never wakes members, and only readable by the owning executor and its local sub-agents.",
@@ -17542,6 +17693,13 @@
 				"handle": {
 					"type": "string",
 					"description": "Case-insensitive normalized mention handle, unique inside the engine."
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this member belongs to; null when multi-hive is off and for the coordinator."
 				},
 				"id": {
 					"type": "string"
@@ -17729,6 +17887,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this object belongs to; null for engine-level targets and non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -17824,6 +17989,13 @@
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this post belongs to; null for engine-level notices and non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -17892,6 +18064,13 @@
 				"engineId": {
 					"type": "string"
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive of the member or assignment holding the lock; null for non-hive runs."
+				},
 				"ownerMemberId": {
 					"type": "string"
 				},
@@ -17935,6 +18114,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -19967,477 +20153,6 @@
 				"fixContentLength"
 			]
 		},
-		"WorkEdge": {
-			"type": "object",
-			"properties": {
-				"basis": {
-					"enum": [
-						"inferred",
-						"recorded"
-					]
-				},
-				"evidenceIds": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
-				},
-				"from": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				},
-				"kind": {
-					"$ref": "#/$defs/WorkEdgeKind"
-				},
-				"reason": {
-					"type": "string"
-				},
-				"to": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"id",
-				"from",
-				"to",
-				"kind",
-				"basis",
-				"reason",
-				"evidenceIds"
-			]
-		},
-		"WorkEdgeKind": {
-			"enum": [
-				"contains",
-				"sequence",
-				"dispatch",
-				"dependency",
-				"pivot",
-				"merge"
-			]
-		},
-		"WorkEvidence": {
-			"type": "object",
-			"properties": {
-				"at": {
-					"type": "number"
-				},
-				"entryId": {
-					"type": "string",
-					"description": "The original session entry or engineering event; never a model-produced locator."
-				},
-				"id": {
-					"type": "string"
-				},
-				"kind": {
-					"enum": [
-						"status",
-						"assistant",
-						"user",
-						"tool_start",
-						"tool_end",
-						"instruction"
-					]
-				},
-				"ownerId": {
-					"type": "string"
-				},
-				"status": {
-					"enum": [
-						"ok",
-						"error",
-						"running"
-					]
-				},
-				"text": {
-					"type": "string"
-				},
-				"toolCallId": {
-					"type": "string"
-				},
-				"toolName": {
-					"type": "string"
-				},
-				"truncated": {
-					"type": "boolean"
-				}
-			},
-			"required": [
-				"id",
-				"ownerId",
-				"at",
-				"kind",
-				"text",
-				"entryId",
-				"truncated"
-			]
-		},
-		"WorkNode": {
-			"type": "object",
-			"properties": {
-				"actions": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
-				},
-				"confidence": {
-					"type": [
-						"number",
-						"null"
-					]
-				},
-				"evidenceIds": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
-				},
-				"id": {
-					"type": "string"
-				},
-				"intent": {
-					"type": "string"
-				},
-				"intentBasis": {
-					"enum": [
-						"unknown",
-						"explicit",
-						"inferred"
-					]
-				},
-				"intentQuote": {
-					"type": "object",
-					"description": "Exact, verified wording retained for subsequent updates of an explicit intent.",
-					"properties": {
-						"evidenceId": {
-							"type": "string"
-						},
-						"text": {
-							"type": "string"
-						}
-					},
-					"required": [
-						"evidenceId",
-						"text"
-					]
-				},
-				"kind": {
-					"enum": [
-						"step",
-						"agent",
-						"root",
-						"goal",
-						"task"
-					]
-				},
-				"outcomes": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
-				},
-				"ownerId": {
-					"type": "string"
-				},
-				"parentId": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"revision": {
-					"type": "number"
-				},
-				"startedAt": {
-					"type": "number"
-				},
-				"status": {
-					"$ref": "#/$defs/WorkNodeStatus"
-				},
-				"title": {
-					"type": "string"
-				},
-				"updatedAt": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"id",
-				"ownerId",
-				"parentId",
-				"kind",
-				"title",
-				"intent",
-				"intentBasis",
-				"status",
-				"actions",
-				"outcomes",
-				"evidenceIds",
-				"confidence",
-				"startedAt",
-				"updatedAt",
-				"revision"
-			]
-		},
-		"WorkNodeStatus": {
-			"enum": [
-				"done",
-				"failed",
-				"unknown",
-				"blocked",
-				"running",
-				"abandoned"
-			]
-		},
-		"WorkProcess": {
-			"type": "object",
-			"properties": {
-				"active": {
-					"type": "boolean"
-				},
-				"batchSize": {
-					"type": "number",
-					"description": "Learned after output truncation; persisted so retries do not repeat an oversized batch."
-				},
-				"compactAnalysis": {
-					"type": "boolean"
-				},
-				"consumed": {
-					"$ref": "#/$defs/Record__string__string",
-					"description": "Fingerprints of consumed records, keyed by immutable evidence id."
-				},
-				"edges": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkEdge"
-					}
-				},
-				"enabled": {
-					"type": "boolean"
-				},
-				"error": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"evidence": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkEvidence"
-					}
-				},
-				"id": {
-					"type": "string"
-				},
-				"kind": {
-					"$ref": "#/$defs/WorkProcessKind"
-				},
-				"lastAnalyzedAt": {
-					"type": [
-						"number",
-						"null"
-					]
-				},
-				"model": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"nodes": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkNode"
-					}
-				},
-				"pending": {
-					"type": "number"
-				},
-				"projectId": {
-					"type": "string"
-				},
-				"projectName": {
-					"type": "string"
-				},
-				"retry": {
-					"type": [
-						"object",
-						"null"
-					],
-					"description": "Persisted retry schedule, including history-only runs, cleared by pause or success.",
-					"properties": {
-						"at": {
-							"type": "number"
-						},
-						"attempt": {
-							"type": "number"
-						},
-						"once": {
-							"type": "boolean"
-						}
-					},
-					"required": [
-						"attempt",
-						"at",
-						"once"
-					]
-				},
-				"revision": {
-					"type": "number"
-				},
-				"running": {
-					"type": "boolean"
-				},
-				"title": {
-					"type": "string"
-				},
-				"updatedAt": {
-					"type": "number"
-				},
-				"usage": {
-					"type": "object",
-					"properties": {
-						"input": {
-							"type": "number"
-						},
-						"output": {
-							"type": "number"
-						},
-						"total": {
-							"type": "number"
-						}
-					},
-					"required": [
-						"input",
-						"output",
-						"total"
-					]
-				}
-			},
-			"required": [
-				"enabled",
-				"running",
-				"error",
-				"nodes",
-				"edges",
-				"evidence",
-				"consumed",
-				"pending",
-				"revision",
-				"model",
-				"usage",
-				"lastAnalyzedAt",
-				"title",
-				"projectName",
-				"updatedAt",
-				"active",
-				"projectId",
-				"kind",
-				"id"
-			]
-		},
-		"WorkProcessItem": {
-			"type": "object",
-			"properties": {
-				"active": {
-					"type": "boolean"
-				},
-				"enabled": {
-					"type": "boolean"
-				},
-				"id": {
-					"type": "string"
-				},
-				"intent": {
-					"type": "string"
-				},
-				"kind": {
-					"$ref": "#/$defs/WorkProcessKind"
-				},
-				"nodeCount": {
-					"type": "number"
-				},
-				"pending": {
-					"type": "number"
-				},
-				"projectId": {
-					"type": "string"
-				},
-				"projectName": {
-					"type": "string"
-				},
-				"state": {
-					"enum": [
-						"error",
-						"off",
-						"paused",
-						"analyzing",
-						"watching",
-						"retrying"
-					]
-				},
-				"title": {
-					"type": "string"
-				},
-				"updatedAt": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"enabled",
-				"state",
-				"nodeCount",
-				"pending",
-				"intent",
-				"title",
-				"projectName",
-				"updatedAt",
-				"active",
-				"projectId",
-				"kind",
-				"id"
-			]
-		},
-		"WorkProcessKind": {
-			"description": "What a work link was reconstructed from. `engine` is no longer produced: an engineering run shows its blackboard and mention graph instead. The value stays in the union so graphs saved before that are still recognized, left on disk, and never scheduled again.",
-			"enum": [
-				"session",
-				"engine"
-			]
-		},
-		"WorkRevision": {
-			"type": "object",
-			"properties": {
-				"at": {
-					"type": "number"
-				},
-				"edges": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkEdge"
-					}
-				},
-				"nodes": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/WorkNode"
-					}
-				},
-				"revision": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"revision",
-				"at",
-				"nodes",
-				"edges"
-			]
-		},
 		"Ws.client.abort": {
 			"type": "object",
 			"properties": {
@@ -21346,6 +21061,209 @@
 				"id"
 			]
 		},
+		"Ws.client.engine_group_abort_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_abort_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_create": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_create"
+				},
+				"concurrency": {
+					"type": "number",
+					"description": "Max member runs occupying a slot (running or paused), 1..inputs.length."
+				},
+				"inputs": {
+					"type": "array",
+					"description": "One create input per task, in queue order; at least 2. Must not set schedule or manualStart.",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineCreateInput"
+					}
+				},
+				"name": {
+					"type": "string",
+					"description": "Task group name, trimmed; required."
+				},
+				"start": {
+					"description": "\"manual\" saves the group pending; omitted or \"now\" starts dispatching immediately.",
+					"enum": [
+						"manual",
+						"now"
+					]
+				}
+			},
+			"required": [
+				"type",
+				"name",
+				"concurrency",
+				"inputs"
+			]
+		},
+		"Ws.client.engine_group_delete": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_delete"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_pause": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_pause"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_pause_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_pause_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_resume": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_resume"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
+		"Ws.client.engine_group_resume_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_resume_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_set_concurrency": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_set_concurrency"
+				},
+				"concurrency": {
+					"type": "number"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"concurrency"
+			]
+		},
+		"Ws.client.engine_group_start_members": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_start_members"
+				},
+				"id": {
+					"type": "string"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"type",
+				"id",
+				"ids"
+			]
+		},
+		"Ws.client.engine_group_stop": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_stop"
+				},
+				"id": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"id"
+			]
+		},
 		"Ws.client.engine_local_board": {
 			"type": "object",
 			"properties": {
@@ -21561,6 +21479,9 @@
 				"id": {
 					"type": "string"
 				},
+				"replaceBrief": {
+					"type": "boolean"
+				},
 				"text": {
 					"type": "string"
 				}
@@ -21615,6 +21536,12 @@
 			"properties": {
 				"type": {
 					"const": "export_assets"
+				},
+				"format": {
+					"enum": [
+						"markdown",
+						"xlsx"
+					]
 				},
 				"filters": {
 					"$ref": "#/$defs/SentinelAssetFilters"
@@ -23732,6 +23659,21 @@
 				"executorId"
 			]
 		},
+		"Ws.client.set_frida_port": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "set_frida_port"
+				},
+				"port": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"type",
+				"port"
+			]
+		},
 		"Ws.client.set_global_mode": {
 			"type": "object",
 			"properties": {
@@ -25208,17 +25150,21 @@
 				"type": {
 					"const": "assets_export"
 				},
-				"filename": {
+				"format": {
+					"$ref": "#/$defs/SentinelAssetExportFormat"
+				},
+				"content": {
 					"type": "string"
 				},
-				"markdown": {
+				"filename": {
 					"type": "string"
 				}
 			},
 			"required": [
 				"type",
 				"filename",
-				"markdown"
+				"format",
+				"content"
 			]
 		},
 		"Ws.server.channel_models": {
@@ -25540,6 +25486,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"description": "Non-internal IPv4 addresses of the server, for the listen picker.",
@@ -25599,7 +25549,8 @@
 				"tokens",
 				"listen",
 				"listenConfig",
-				"lanIps"
+				"lanIps",
+				"fridaPort"
 			]
 		},
 		"Ws.server.engine_board": {
@@ -25656,6 +25607,21 @@
 				"type",
 				"id",
 				"events"
+			]
+		},
+		"Ws.server.engine_group_update": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "engine_group_update"
+				},
+				"group": {
+					"$ref": "#/$defs/SentinelEngineGroup"
+				}
+			},
+			"required": [
+				"type",
+				"group"
 			]
 		},
 		"Ws.server.engine_local_board": {
@@ -25811,11 +25777,18 @@
 					"items": {
 						"$ref": "#/$defs/SentinelEngine"
 					}
+				},
+				"groups": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SentinelEngineGroup"
+					}
 				}
 			},
 			"required": [
 				"type",
-				"engines"
+				"engines",
+				"groups"
 			]
 		},
 		"Ws.server.environment": {
@@ -26224,6 +26197,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"items": {
@@ -26281,7 +26258,8 @@
 				"listen",
 				"listenConfig",
 				"lanIps",
-				"certPin"
+				"certPin",
+				"fridaPort"
 			]
 		},
 		"Ws.server.judge_test_result": {
@@ -28159,18 +28137,6 @@
 		"Http.WebFuzzWorkspaceInput": {
 			"$ref": "#/$defs/Http.WebFuzzWorkspaceInput"
 		},
-		"Http.WorkProcessDetail": {
-			"$ref": "#/$defs/Http.WorkProcessDetail"
-		},
-		"Http.WorkProcessEvidence": {
-			"$ref": "#/$defs/Http.WorkProcessEvidence"
-		},
-		"Http.WorkProcessList": {
-			"$ref": "#/$defs/Http.WorkProcessList"
-		},
-		"Http.WorkProcessRevisions": {
-			"$ref": "#/$defs/Http.WorkProcessRevisions"
-		},
 		"Ws.client.abort": {
 			"$ref": "#/$defs/Ws.client.abort"
 		},
@@ -28338,6 +28304,36 @@
 		},
 		"Ws.client.engine_delete": {
 			"$ref": "#/$defs/Ws.client.engine_delete"
+		},
+		"Ws.client.engine_group_abort_members": {
+			"$ref": "#/$defs/Ws.client.engine_group_abort_members"
+		},
+		"Ws.client.engine_group_create": {
+			"$ref": "#/$defs/Ws.client.engine_group_create"
+		},
+		"Ws.client.engine_group_delete": {
+			"$ref": "#/$defs/Ws.client.engine_group_delete"
+		},
+		"Ws.client.engine_group_pause": {
+			"$ref": "#/$defs/Ws.client.engine_group_pause"
+		},
+		"Ws.client.engine_group_pause_members": {
+			"$ref": "#/$defs/Ws.client.engine_group_pause_members"
+		},
+		"Ws.client.engine_group_resume": {
+			"$ref": "#/$defs/Ws.client.engine_group_resume"
+		},
+		"Ws.client.engine_group_resume_members": {
+			"$ref": "#/$defs/Ws.client.engine_group_resume_members"
+		},
+		"Ws.client.engine_group_set_concurrency": {
+			"$ref": "#/$defs/Ws.client.engine_group_set_concurrency"
+		},
+		"Ws.client.engine_group_start_members": {
+			"$ref": "#/$defs/Ws.client.engine_group_start_members"
+		},
+		"Ws.client.engine_group_stop": {
+			"$ref": "#/$defs/Ws.client.engine_group_stop"
 		},
 		"Ws.client.engine_local_board": {
 			"$ref": "#/$defs/Ws.client.engine_local_board"
@@ -28738,6 +28734,9 @@
 		"Ws.client.set_executor_proxy": {
 			"$ref": "#/$defs/Ws.client.set_executor_proxy"
 		},
+		"Ws.client.set_frida_port": {
+			"$ref": "#/$defs/Ws.client.set_frida_port"
+		},
 		"Ws.client.set_global_mode": {
 			"$ref": "#/$defs/Ws.client.set_global_mode"
 		},
@@ -29028,6 +29027,9 @@
 		},
 		"Ws.server.engine_commander_events": {
 			"$ref": "#/$defs/Ws.server.engine_commander_events"
+		},
+		"Ws.server.engine_group_update": {
+			"$ref": "#/$defs/Ws.server.engine_group_update"
 		},
 		"Ws.server.engine_local_board": {
 			"$ref": "#/$defs/Ws.server.engine_local_board"
@@ -29346,7 +29348,7 @@
 		}
 	},
 	"typesSource": {
-		"hash": "2156158512f7c868d89ee0e5e18ecc4ce827ddd9164f6183eaac7625652a03cd",
+		"hash": "34474d7a350c24076b674429c826220aa6fff4dbf067402bcfa3de699d50313d",
 		"files": [
 			"packages/agent/src/agent-loop.ts",
 			"packages/agent/src/agent.ts",
@@ -29907,6 +29909,7 @@
 			"packages/web/src/asset-platforms.ts",
 			"packages/web/src/asset-store.ts",
 			"packages/web/src/asset-tool.ts",
+			"packages/web/src/asset-xlsx.ts",
 			"packages/web/src/assets.ts",
 			"packages/web/src/auxiliary-model.ts",
 			"packages/web/src/capture-tool.ts",
@@ -29944,6 +29947,7 @@
 			"packages/web/src/engine.ts",
 			"packages/web/src/executors.ts",
 			"packages/web/src/files.ts",
+			"packages/web/src/frida-config.ts",
 			"packages/web/src/frida-scripts-ios.ts",
 			"packages/web/src/frida-scripts.ts",
 			"packages/web/src/frida-tool.ts",
@@ -30103,13 +30107,7 @@
 			"packages/web/src/websearch-tool.ts",
 			"packages/web/src/websearch.ts",
 			"packages/web/src/wireguard.ts",
-			"packages/web/src/work-process-analysis.ts",
-			"packages/web/src/work-process-redact.ts",
-			"packages/web/src/work-process-source.ts",
-			"packages/web/src/work-process-store.ts",
-			"packages/web/src/work-process-subagents.ts",
-			"packages/web/src/work-process-types.ts",
-			"packages/web/src/work-process.ts",
+			"packages/web/src/xlsx.ts",
 			"packages/web/test/contract/examples/types.ts",
 			"tsconfig.json"
 		]

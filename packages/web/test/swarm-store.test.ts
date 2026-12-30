@@ -117,11 +117,11 @@ describe("runs and their coordinator", () => {
 		expect(engine.goal).toBeNull();
 	});
 
-	test("verifiersEnabled defaults on and round-trips false", () => {
+	test("verifiersEnabled defaults off for a new run and round-trips both modes", () => {
 		const path = join(tempDir(), "engines.db");
 		const store = new EngineStore(path);
 		const defaultRun = run(store);
-		expect(defaultRun.verifiersEnabled).toBe(true);
+		expect(defaultRun.verifiersEnabled).toBe(false);
 		const noVerifier = store.createEngine({
 			projectId: "p1",
 			projectName: "靶场",
@@ -134,10 +134,50 @@ describe("runs and their coordinator", () => {
 			verifiersEnabled: false,
 		});
 		expect(noVerifier.verifiersEnabled).toBe(false);
+		const engagementWithVerifier = store.createEngine({
+			projectId: "p1",
+			projectName: "靶场",
+			name: "工程开启验证者",
+			targets: [{ target: "10.0.0.5" }],
+			doctrines: ["pentest"],
+			limits: LIMITS,
+			gateMode: "auto",
+			reportTemplate: TEMPLATE,
+			verifiersEnabled: true,
+		});
+		expect(engagementWithVerifier.verifiersEnabled).toBe(true);
+		const teamDefault = store.createEngine({
+			kind: "team",
+			brief: "整理接口文档",
+			projectId: "p1",
+			projectName: "靶场",
+			name: "蜂群默认",
+			targets: [],
+			doctrines: [],
+			limits: LIMITS,
+			gateMode: "auto",
+		});
+		expect(teamDefault.verifiersEnabled).toBe(false);
+		const teamWithVerifier = store.createEngine({
+			kind: "team",
+			brief: "整理接口文档",
+			projectId: "p1",
+			projectName: "靶场",
+			name: "蜂群开启验证者",
+			targets: [],
+			doctrines: [],
+			limits: LIMITS,
+			gateMode: "auto",
+			verifiersEnabled: true,
+		});
+		expect(teamWithVerifier.verifiersEnabled).toBe(true);
 		store.close();
 		const reopened = storeAt(path);
-		expect(reopened.getEngine(defaultRun.id)?.verifiersEnabled).toBe(true);
+		expect(reopened.getEngine(defaultRun.id)?.verifiersEnabled).toBe(false);
 		expect(reopened.getEngine(noVerifier.id)?.verifiersEnabled).toBe(false);
+		expect(reopened.getEngine(engagementWithVerifier.id)?.verifiersEnabled).toBe(true);
+		expect(reopened.getEngine(teamDefault.id)?.verifiersEnabled).toBe(false);
+		expect(reopened.getEngine(teamWithVerifier.id)?.verifiersEnabled).toBe(true);
 	});
 
 	test("a team goal round-trips through the engines table", () => {
@@ -541,20 +581,28 @@ describe("assignments, artifacts and reviews", () => {
 		const { assignment } = team(store, engine.id);
 		expect(assignment.status).toBe("assigned");
 		expect(assignment.requiresReview).toBe(true);
+		expect(assignment.parallelIntents).toBe(false);
 		expect(assignment.latestArtifactId).toBeNull();
 		// Duplicates and blanks are dropped from the acceptance criteria.
 		expect(assignment.criteria).toEqual(["给出请求与响应"]);
-		expect(
-			store.createAssignment({
-				engineId: engine.id,
-				title: "b",
-				objective: "o",
-				target: null,
-				ownerMemberId: "x",
-				ownerName: "x",
-				requiresReview: false,
-			}).seq,
-		).toBe(2);
+		const optedIn = store.createAssignment({
+			engineId: engine.id,
+			title: "b",
+			objective: "o",
+			target: null,
+			ownerMemberId: "x",
+			ownerName: "x",
+			requiresReview: false,
+			parallelIntents: true,
+		});
+		expect(optedIn.seq).toBe(2);
+		expect(optedIn.parallelIntents).toBe(true);
+		// Persisted round-trip and update toggle.
+		expect(store.getAssignment(optedIn.id)?.parallelIntents).toBe(true);
+		store.updateAssignment(optedIn.id, { parallelIntents: false });
+		expect(store.getAssignment(optedIn.id)?.parallelIntents).toBe(false);
+		store.updateAssignment(optedIn.id, { parallelIntents: true });
+		expect(store.getAssignment(optedIn.id)?.parallelIntents).toBe(true);
 	});
 
 	test("a review-free assignment is settled by its submission, and is still marked submitted", () => {
